@@ -1,6 +1,6 @@
 # D012 — Terrain engine, grid and DEM conditioning (Phase 2)
 - Date proposed: 2026-11-30
-- Status: **proposed** (no user approval recorded)
+- Status: **approved** 2026-12-01 (see addendum; originally proposed 2026-11-30)
 - Evidence: docs/audit/PHASE2_TERRAIN_INPUTS.md; conda-forge metadata checked 2026-11-30 (no installation).
 
 Citations marked [S] are supplementary literature outside the user's library. They have not been catalogued and must be verified before use (D008 is still pending).
@@ -52,3 +52,8 @@ pending — approval cannot be inferred from silence.
 ## Addendum 2026-12-01: project licence
 User, answering "Licença do projeto: MIT, GPL ou ainda indefinida?": "Pode fazer licença indefinida".
 The project licence stays **undefined** (no LICENSE file is added). Consequence for this proposal: keep the licence choice open by not importing GPL Python libraries (A2 pysheds, A4 richdem) into the package; a GPL tool, if ever needed, is called as a separate executable. This favours A1 (MIT) but does not approve D012, which remains **pending**.
+
+## Addendum 2026-12-01: approval
+Question put to the user: D012 as recommended (WhiteboxTools; derived EPSG:32723 30 m grid; least-cost breaching with residual fill; bay as sink; canal reaches narrower than ~100 m removed from the mask, option (i)) — "Aprova assim, ou prefere a opção (ii) para os canais?"
+User: "Canais opção 1, hidrografia pode usar o ibge".
+Recorded as **approved**: A1 WhiteboxTools, B2, C2 + bay mask option (i), D8 baseline with D∞ comparison. The reply chose option (i) between the two offered alternatives ("assim" vs option (ii)); if the user meant only the canal choice, this record is to be corrected. C3 (burning) becomes possible because the IBGE BC25 source was approved in the same reply (D013); the burning method itself (depth, which layers) is still to be proposed with pilot evidence. Not set: drainage threshold, snapping distance, acceptance checks.
