@@ -1,0 +1,35 @@
+# Project environment (D006).
+# Exact reproduction on linux-64 (preferred; URLs + md5 pinned, independent of
+# local channel settings):
+#   conda create -n rainfall-runoff --file conda-linux-64.lock
+# Re-solve from this spec (only conda-forge, ignoring global channel config):
+#   conda create -n rainfall-runoff --override-channels -c conda-forge \
+#     --strict-channel-priority <the dependencies below>
+# Always activate the env (or use `conda run -n rainfall-runoff`): calling its
+# python directly keeps PROJ_DATA from base and breaks PROJ/EPSG lookups.
+# Terrain engine (D001/Phase 2) and data-provider clients (D003) are added
+# only after those decisions are approved.
+name: rainfall-runoff
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - pandas
+  - xarray
+  - netcdf4
+  - rasterio
+  - geopandas
+  - pyogrio
+  - shapely>=2
+  - pyproj
+  - cfgrib
+  - eccodes
+  - pydantic>=2
+  - pyyaml
+  - pytest
+  - ruff
+  - mypy
+  - pip

@@ -33,3 +33,10 @@ Audit date: 2026-11-30 (UTC). Read-only inspection; no packages installed, no da
 - Python 3.9 is near end of life and lacks the geospatial stack; propose a dedicated project environment (Python ≥3.11) defined in `pyproject.toml` + lock file. Candidate routes: conda-forge environment file (simplest for GDAL/eccodes binaries) or `uv` with wheels (rasterio/pyogrio wheels bundle GDAL). Decision D006 (proposed).
 - Terrain engine not installed; candidates (WhiteboxTools, pysheds, richdem, TauDEM, GRASS) to be compared in Phase 2 proposal.
 - With ~119 GiB free, raw-data budget per case should be explicitly approved (proposal in HANDOFF).
+
+## Project environment created (D006, 2026-11-30)
+- `rainfall-runoff` conda env, conda-forge only (`--override-channels --strict-channel-priority`; global channel config, which includes Tsinghua mirrors and `defaults`, left unchanged). Classic solver (no libmamba in conda 23.7.4). Size on disk 1.3 GB.
+- Versions: Python 3.12.16, numpy 2.5.5, scipy 1.18.1, pandas 3.1.2, xarray 2026.9.0, netCDF4 1.7.5, rasterio 1.5.2 (GDAL 3.13.3), geopandas 1.2.0, pyogrio 0.13.0, shapely 2.2.0, pyproj 3.8.0, cfgrib 0.9.15.1 (eccodes 2.50.0), pydantic 2.14.4, PyYAML 6.0.3, pytest 9.2.0, ruff 0.17.6, mypy 2.4.1.
+- Spec: `environment.yml`; exact lock: `conda-linux-64.lock` (explicit URLs + md5).
+- Pitfall verified: the user shell exports `PROJ_DATA` pointing to base's old proj.db. Calling the env's python without activation fails EPSG lookups ("DATABASE.LAYOUT.VERSION.MINOR = 2 whereas a number >= 7 is expected"). With `conda run -n rainfall-runoff` / activation, EPSG:31983 resolves correctly. Tests and CLI must run through activation.
+- Not included yet: terrain engine (D001/Phase 2), provider clients cdsapi/ecmwf-opendata/herbie (D003).
