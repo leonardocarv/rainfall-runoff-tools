@@ -66,7 +66,8 @@ class TerrainConfig(_Strict):
 
 
 class ForcingConfig(_Strict):
-    provider: ProviderName | None = None
+    provider: ProviderName | None = None  # hindcast / analysis forcing
+    forecast_provider: ProviderName | None = None  # forecast forcing (kept separate)
     start_utc: datetime | None = None
     end_utc: datetime | None = None
     output_interval_minutes: PositiveInt | None = None

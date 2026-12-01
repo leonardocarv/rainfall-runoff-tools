@@ -1,0 +1,15 @@
+outlet_id,delft3d_boundary,lon,lat,crs,source,qc_status,delft3d_m,delft3d_n,delft3d_constant_q_m3s
+canal_cunha,Canal_Cunha,-43.23197,-22.86887,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,93,178,4.59
+rio_iraja,Rio_Iraja,-43.27431,-22.81043,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,53,259,1.38
+rio_sao_joao_meriti,Rio_Sao_Joao_Meriti,-43.27441,-22.80242,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,53,264,8.39
+rio_sarapui,Rio_Sarapui,-43.24290,-22.74670,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,81,295,7.91
+rio_iguacu,Rio_Iguacu,-43.24373,-22.74852,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,80,294,3.6
+rio_estrela,Rio_Estrela,-43.21600,-22.72834,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,115,305,11.77
+rio_surui,Rio_Surui,-43.11077,-22.69282,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,180,324,7.25
+rio_iriri,Rio_Iriri,-43.08572,-22.67626,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,193,333,2.77
+rio_rocandor,Rio_Rocandor,-43.04852,-22.69207,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,212,324,8.88
+canal_de_mage,Canal_de_Mage,-43.04657,-22.69205,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,213,324,2.49
+rio_guapi_macacu,Rio_Guapi-Macacu,-43.03098,-22.69366,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,221,323,46.94
+rio_guarai,Rio_Guarai,-43.03080,-22.70630,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,221,316,2.54
+rio_caceribu,Rio_Caceribu,-43.02273,-22.72607,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,225,305,33.93
+rio_guaxindiba,Rio_Guaxindiba,-43.02444,-22.74234,EPSG:4326,"Delft3D-4 Guanabara ops case (Baia_Guanabara_c2_rivers.bnd + .grd, package 20261130)",unverified_model_cell,224,296,8.38

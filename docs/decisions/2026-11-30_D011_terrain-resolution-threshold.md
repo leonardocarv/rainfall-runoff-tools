@@ -17,3 +17,8 @@ The maximum native horizontal pixel spacing for the Guanabara case becomes 30 m.
 ## Approval
 - 2026-11-30 — user, in the Claude Code session: "Vamos relaxar o D001, use até 30m".
 - Scope: resolution threshold only. No source, conditioning method or download is approved by this record.
+
+## Addendum 2026-11-30 (append-only)
+User, in the Claude Code session: "1. Pode seguir com essa resolução, e. Pode avançar, 3.Iguais ao do modelo delft, por enquanto, 4. Não consigo passar as credencias da Ana agora. A configuração do delft você consegue nos diversos modelos que rodei".
+
+Item 1 answers the open point: **1 arc-second products (~30.9 m N–S at 23°S) are accepted as meeting the 30 m threshold** for this case. The rules still hold: no resampling to meet the gate, and a resampled grid is never reported as native.

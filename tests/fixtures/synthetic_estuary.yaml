@@ -10,6 +10,7 @@ terrain:
   conditioning_method: none
 forcing:
   provider: era5
+  forecast_provider: gfs
   start_utc: 2020-01-01T00:00:00Z
   end_utc: 2020-12-31T23:00:00Z
   output_interval_minutes: 60

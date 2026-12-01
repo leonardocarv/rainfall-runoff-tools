@@ -1,14 +1,14 @@
 # Decision log
-Approved so far: D006, D009, D010, D011 (2026-11-30). Requirements are not approval of proposed implementation details.
+Approved so far: D006, D009, D010, D011; provisionally D003, D005, D007 (2026-11-30). Requirements are not approval of proposed implementation details.
 | ID | Topic | Status | Evidence / alternatives | Approval |
 |---|---|---|---|---|
-| D001 | Terrain source and conditioning | proposed (threshold superseded by D011) | docs/decisions/2026-11-30_D001_terrain-source.md | pending |
+| D001 | Terrain source and conditioning | proposed (threshold D011; 1″ accepted; source to confirm) | docs/decisions/2026-11-30_D001_terrain-source.md | pending |
 | D002 | Model structure and timestep | proposed | docs/decisions/2026-11-30_D002_model-structure.md | pending |
-| D003 | Forcing products, PET and bias correction | proposed | docs/decisions/2026-11-30_D003_forcing.md | pending |
+| D003 | Forcing products, PET and bias correction | approved provisional (ERA5 hindcast, GFS forecast, no bias correction; PET pending) | docs/decisions/2026-11-30_D003_forcing.md | user 2026-11-30: "Iguais ao do modelo delft, por enquanto" |
 | D004 | Calibration and ungauged strategy | proposed | docs/decisions/2026-11-30_D004_calibration-regionalisation.md | pending |
-| D005 | Export interfaces | proposed | docs/decisions/2026-11-30_D005_export.md | pending |
+| D005 | Export interfaces | approved provisional (Delft3D-4 via d3dops river spec; ROMS pending) | docs/decisions/2026-11-30_D005_export.md | user 2026-11-30: "Iguais ao do modelo delft, por enquanto" |
 | D006 | Software environment | approved | docs/decisions/2026-11-30_D006_environment.md ; conda-forge, Python 3.12, lock file | user 2026-11-30: "Pode avançar…" |
-| D007 | Pilot projected CRS | proposed | docs/decisions/2026-11-30_D007_projected-crs.md | pending |
+| D007 | Pilot projected CRS | approved provisional (EPSG:32723) | docs/decisions/2026-11-30_D007_projected-crs.md | user 2026-11-30: "Iguais ao do modelo delft, por enquanto" |
 | D008 | Supplementary literature | proposed | docs/decisions/2026-11-30_D008_supplementary-literature.md | pending |
 | D009 | Data access and storage budget | approved | docs/decisions/2026-11-30_D009_data-access-storage.md ; raw ≤15 GB, processed ≤15 GB, cache ≤10 GB, ceiling 40 GB | user 2026-11-30: "Aprovado" |
 | D010 | Repository housekeeping / first commit | approved | docs/decisions/2026-11-30_D010_repo-housekeeping.md ; branch phase0-audit, user commit pattern, zip ignored | user 2026-11-30: "Pode deixar em uma branch separada…" |

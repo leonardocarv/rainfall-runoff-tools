@@ -17,9 +17,12 @@ def test_guanabara_example_is_valid_with_pending_decisions(repo_root):
     assert cfg.terrain.max_native_pixel_size_m == 30
     assert cfg.storage is not None and cfg.storage.ceiling_gb == 40
     pending = cfg.pending_fields()
-    for field in ("region.estuary_polygon", "terrain.source", "forcing.provider", "model.type"):
+    for field in ("region.estuary_polygon", "terrain.source", "model.type"):
         assert field in pending
     assert cfg.resolve(cfg.paths.raw) == repo_root / "data" / "raw"
+    assert cfg.forcing.provider == "era5" and cfg.forcing.forecast_provider == "gfs"
+    assert cfg.region.projected_crs == "EPSG:32723"
+    assert cfg.resolve(cfg.region.outlet_inventory).is_file()
 
 
 def test_synthetic_case_has_no_pending(synthetic_config_path):

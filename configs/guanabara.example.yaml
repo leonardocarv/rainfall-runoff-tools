@@ -1,18 +1,19 @@
 case_id: guanabara
 region:
   estuary_polygon: null # required verified input
-  outlet_inventory: null
-  projected_crs: null # propose after audit
+  outlet_inventory: guanabara/outlets_delft3d.csv # Delft3D model cells, unverified mouths (D005)
+  projected_crs: EPSG:32723 # D007 provisional, as Delft model D018
 terrain:
   max_native_pixel_size_m: 30 # D011 approved 2026-11-30 (was 15)
   source: null
   conditioning_method: null
 forcing:
-  provider: null # era5, era5_land, ifs, gfs, wrf
+  provider: era5 # hindcast; D003 provisional, as Delft model D053
+  forecast_provider: gfs # D003 provisional, as Delft model D062/D073
   start_utc: null
   end_utc: null
   output_interval_minutes: 60 # proposed
-  bias_correction: null
+  bias_correction: none # D003 provisional: used as delivered (Delft D053-2a)
 model:
   type: null
   timestep_minutes: null
@@ -32,5 +33,5 @@ storage: # D009 approved 2026-11-30 (GB = 10**9 bytes)
   ceiling_gb: 40
 export:
   formats: [csv, netcdf]
-  delft3d: false
+  delft3d: true # D005 provisional: d3dops river spec names
   roms: false
