@@ -1,0 +1,138 @@
+"""LaTeX tables for docs/report/report.tex, generated from the pilot summaries.
+
+Usage (inside the project env):
+    python tools/report/make_tables.py OUT_DIR
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PROC = ROOT / "data" / "processed"
+CFG = ROOT / "configs" / "guanabara"
+
+NAMES = {
+    "canal_cunha": "Canal do Cunha",
+    "rio_iraja": "Irajá",
+    "rio_sao_joao_meriti": "São João de Meriti",
+    "rio_sarapui": "Sarapuí",
+    "rio_iguacu": "Iguaçu",
+    "rio_estrela": "Estrela",
+    "rio_surui": "Suruí",
+    "rio_iriri": "Iriri",
+    "rio_rocandor": "Roncador",
+    "canal_de_mage": "Canal de Magé",
+    "rio_guapi_macacu": "Guapi-Macacu",
+    "rio_guarai": "Guaraí",
+    "rio_caceribu": "Caceribu",
+    "rio_guaxindiba": "Guaxindiba",
+}
+
+
+def tex(s: str) -> str:
+    return s.replace("_", r"\_")
+
+
+def summary(run: str) -> dict:
+    return json.loads((PROC / run / "pilot_summary.json").read_text("utf-8"))
+
+
+def area(run: str) -> dict[str, float]:
+    return {o["outlet_id"]: float(o["catchment_km2"]) for o in summary(run)["outlets"]}
+
+
+def f1(v: float) -> str:
+    return f"{v:,.1f}".replace(",", r"\,")
+
+
+def main() -> int:
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    with open(CFG / "outlets_delft3d.csv", newline="", encoding="utf-8") as fh:
+        inv = list(csv.DictReader(fh))
+    with open(CFG / "outlet_rivers_bc25.csv", newline="", encoding="utf-8") as fh:
+        riv = {r["outlet_id"]: r for r in csv.DictReader(fh)}
+
+    # outlet inventory
+    rows = []
+    for i, r in enumerate(inv, start=1):
+        rows.append(
+            f"{i} & {NAMES[r['outlet_id']]} & \\texttt{{{tex(r['delft3d_boundary'])}}} & "
+            f"{float(r['lon']):.5f} & {float(r['lat']):.5f} & "
+            f"({r['delft3d_m']}, {r['delft3d_n']}) & "
+            f"\\texttt{{{tex(riv[r['outlet_id']]['mouth_group'])}}} \\\\"
+        )
+    (out / "tab_outlets.tex").write_text("\n".join(rows) + "\n", "utf-8")
+
+    # areas by run
+    v1, v2 = area("terrain_pilot_v1"), area("terrain_pilot_v2")
+    b = {d: area(f"terrain_pilot_v3_b{d}") for d in (2, 5, 10)}
+    s10 = {o["outlet_id"]: o for o in summary("terrain_pilot_v3_b10")["outlets"]}
+    rows = []
+    for i, r in enumerate(inv, start=1):
+        k = r["outlet_id"]
+        share = s10[k]["share"]
+        split = {
+            "single": "--",
+            "main_stem_remainder": "main stem",
+            "tributary_own_area": "tributary",
+        }[s10[k]["split"]]
+        rows.append(
+            f"{i} & {NAMES[k]} & {f1(v1[k])} & {f1(v2[k])} & {f1(b[2][k])} & {f1(b[5][k])} & "
+            f"\\textbf{{{f1(b[10][k])}}} & {split} & {share:.2f} \\\\"
+        )
+    tot = {
+        "v1": sum(v1.values()),
+        "v2": sum(v2.values()),
+        **{f"b{d}": sum(b[d].values()) for d in b},
+    }
+    rows.append(r"\midrule")
+    rows.append(
+        f"& Assigned total & {f1(tot['v1'])} & {f1(tot['v2'])} & {f1(tot['b2'])} & "
+        f"{f1(tot['b5'])} & \\textbf{{{f1(tot['b10'])}}} & & \\\\"
+    )
+    est = {
+        "v1": summary("terrain_pilot_v1")["contributing_km2"]["estuary"],
+        "v2": summary("terrain_pilot_v2")["contributing_km2"]["estuary"],
+        **{f"b{d}": summary(f"terrain_pilot_v3_b{d}")["contributing_km2"]["estuary"] for d in b},
+    }
+    rows.append(
+        f"& Draining to the estuary & {f1(est['v1'])} & {f1(est['v2'])} & {f1(est['b2'])} & "
+        f"{f1(est['b5'])} & {f1(est['b10'])} & & \\\\"
+    )
+    (out / "tab_areas.tex").write_text("\n".join(rows) + "\n", "utf-8")
+
+    # run-level checks
+    rows = []
+    for label, run in (
+        ("v1", "terrain_pilot_v1"),
+        ("v2", "terrain_pilot_v2"),
+        ("v3, 2 m", "terrain_pilot_v3_b2"),
+        ("v3, 5 m", "terrain_pilot_v3_b5"),
+        ("v3, 10 m", "terrain_pilot_v3_b10"),
+    ):
+        s = summary(run)
+        c = s["contributing_km2"]
+        burn = s.get("burning", {})
+        chk = s.get("checks", {})
+        near = chk.get("burned_named_cells_near_stream")
+        other = chk.get("other_named_cells_near_stream")
+        rows.append(
+            f"{label} & {len(burn.get('names', [])) or '--'} & "
+            f"{burn.get('cells', '--') if burn else '--'} & {f1(c['estuary'])} & "
+            f"{f1(c['grid_edge'])} & {f1(c['interior_pit'])} & "
+            f"{f1(s['estuary_contributing_assigned_km2'])} & "
+            f"{(f'{100 * near:.0f}' if near is not None else '--')} & "
+            f"{(f'{100 * other:.0f}' if other is not None else '--')} \\\\"
+        )
+    (out / "tab_runs.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    print("tables written to", out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

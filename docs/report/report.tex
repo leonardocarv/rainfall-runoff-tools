@@ -1,0 +1,814 @@
+% Rainfall–runoff toolkit: Guanabara Bay pilot — technical report (Phases 0–2)
+% Build: tectonic report.tex   (figures: tools/report/make_figures.py; tables: make_tables.py)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Scale=0.92]
+\setmonofont{texgyrecursor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,Scale=0.95]
+\usepackage{unicode-math}
+\setmathfont{texgyrepagella-math.otf}
+
+\usepackage[a4paper,margin=2.3cm,top=2.5cm,bottom=2.6cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array,multirow,longtable}
+\usepackage{siunitx}
+\sisetup{group-separator={\,},group-minimum-digits=4}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{caption}
+\captionsetup{font={small,sf},labelfont={bf,sf},labelsep=period,justification=justified,
+  singlelinecheck=false}
+\usepackage{titlesec}
+\titleformat{\section}{\sffamily\Large\bfseries\color{ink}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{ink}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\sffamily\normalsize\bfseries\color{ink}}{\thesubsubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.7em}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+
+\definecolor{ink}{HTML}{191919}
+\definecolor{ink2}{HTML}{666666}
+\definecolor{blue1}{HTML}{257DE0}
+\definecolor{blue7}{HTML}{0E3D7E}
+\definecolor{blue1l}{HTML}{CCE3FD}
+\definecolor{orange1}{HTML}{F47230}
+\definecolor{aqua1}{HTML}{00B894}
+\definecolor{red1}{HTML}{EC4647}
+\definecolor{grey1}{HTML}{EFEFEF}
+\definecolor{panel}{HTML}{F5F7FA}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\sffamily\footnotesize\color{ink2}Rainfall–runoff toolkit · Guanabara pilot}
+\fancyhead[R]{\sffamily\footnotesize\color{ink2}Working report · not validated}
+\fancyfoot[C]{\sffamily\footnotesize\color{ink2}\thepage}
+
+\makeatletter\newcommand{\inputtab}[1]{\@@input #1 }\makeatother
+\newcommand{\code}[1]{\texttt{\small\hyphenchar\font=`\- #1}}
+\newcommand{\km}[1]{\SI{#1}{\kilo\metre\squared}}
+\newenvironment{keybox}[1]{\par\smallskip\noindent\begin{tikzpicture}
+  \node[fill=panel,draw=blue1!40,rounded corners=2pt,inner sep=9pt,text width=\dimexpr\linewidth-18pt\relax]
+  \bgroup{\sffamily\bfseries\color{blue7}#1}\par\smallskip}
+  {\egroup;\end{tikzpicture}\par\smallskip}
+
+\emergencystretch=4em
+\begin{document}
+
+% ------------------------------------------------------------------ title
+\begin{titlepage}
+\vspace*{2.2cm}
+{\sffamily\color{blue1}\large\bfseries Technical report · Phases 0–2\par}
+\vspace{0.6cm}
+{\sffamily\bfseries\fontsize{23}{28}\selectfont\color{ink}
+Freshwater discharge into Guanabara Bay:\\[2pt]
+data, terrain conditioning and\\[2pt] catchment delineation\par}
+\vspace{0.6cm}
+{\large\color{ink2} A portable rainfall–runoff toolkit for estuarine forcing — first case study\par}
+\vspace{1.4cm}
+\noindent\includegraphics[width=\linewidth]{figures/fig11_catchments_final.png}
+\vfill
+{\sffamily\small\color{ink2}
+\begin{tabular}{@{}ll@{}}
+Author & Leonardo Carvalho\\
+Date & 1 December 2026\\
+Repository state & branch \code{phase0-audit} (not merged, not pushed)\\
+Status & working report: pilot results, \textbf{not validated} against observations\\
+\end{tabular}\par}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% ------------------------------------------------------------------ summary
+\section*{Executive summary}
+\addcontentsline{toc}{section}{Executive summary}
+
+The aim is a generic, reproducible toolkit that estimates freshwater discharge from tributaries into
+estuaries and delivers it to coastal models (Delft3D-4, later ROMS). Guanabara Bay is the first case.
+Nothing regional is hard-coded: every case-specific item (polygon, outlets, river names, CRS, storage
+budget) lives in configuration files.
+
+This report covers the audit (Phase 0), the software skeleton (Phase 1b), the data acquired, and the
+first terrain pilot (Phase 2). The pilot conditions a \SI{30}{m} digital elevation model (DEM),
+routes flow, and delineates the catchments that feed the 14 river boundaries of the operational
+Delft3D-4 Guanabara model.
+
+\begin{keybox}{Key results}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Area draining to the bay:} \km{4077}, with negligible truncation at the grid edge
+(\km{0.6}) and no unresolved interior pits.
+\item \textbf{Area assigned to the 14 Delft3D river boundaries:} grows from 21\,\% in run v1 to
+95\,\% (\km{3863}) in run v3. The changes are outlet assignment along the tidal channels and burning
+of 25 official river names. The remaining \km{213} drains to the bay through coastal strips and
+canals that have no boundary in the hydrodynamic model.
+\item \textbf{North-east sub-system:} once the Caceribu was routed through the old lower Macacu channel (expert confirmation, D012), the Guapi-Macacu
+(\km{1266}), Caceribu (\km{840}) and Guaxindiba (\km{153}) catchments follow the IBGE 1:25\,000
+river topology.
+\item \textbf{Sensitivity to burn depth (2–10\,m):} only the upper Roncador responds; all other
+outlets change by $\le 0.3\,\%$. Below \SI{10}{m}, the Roncador leaves its channel through an
+intermittent link to the Suruí.
+\item \textbf{Not validated.} No independent catchment areas or discharges have been compared yet.
+The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await approval.
+\end{itemize}
+\end{keybox}
+
+% ------------------------------------------------------------------ 1
+\section{Scope, requirements and governance}
+
+\subsection{Requirements}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Portability.} Regional data enter only through configuration (YAML plus CSV/GeoJSON
+side files). A unit test scans the package for regional names and literals.
+\item \textbf{Terrain resolution.} The native DEM spacing must be at most \SI{30}{m}. The original
+target was \SI{15}{m}; it was relaxed in D011 because no free DEM at \SI{15}{m} or finer covers the
+basin. Any reprojected grid is labelled \emph{derived}: a \SI{30}{m} grid resampled to finer spacing
+is never called native high resolution.
+\item \textbf{Forcing.}
+  \begin{itemize}
+  \item Analysis and forecast forcing are kept separate (ERA5 hindcast; GFS forecast).
+  \item Missing rainfall is never treated as zero.
+  \item All times are UTC internally.
+  \end{itemize}
+\item \textbf{Coastal coupling.} Discharge is exported to the Delft3D-4 river boundaries (type~T).
+ROMS export is pending.
+\item \textbf{Governance.}
+  \begin{itemize}
+  \item Every scientific, data-source and architectural choice is proposed with alternatives and
+  adopted only after explicit approval.
+  \item Approvals are quoted verbatim in dated decision records.
+  \item Silence is never treated as approval.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Decision log}
+Table~\ref{tab:decisions} lists the decisions taken so far. Each one has a dated record under
+\code{docs/decisions/} with context, alternatives, trade-offs and append-only addenda.
+
+\begin{table}[H]
+\centering\small
+\caption{Decision log (status on 1 December 2026).}
+\label{tab:decisions}
+\begin{tabularx}{\linewidth}{@{}lX>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+ID & Topic & Status\\
+\midrule
+D001 & Terrain source & approved: ANADEM v1; RJ25 for comparison only\\
+D002 & Model structure and time step & proposed, pending\\
+D003 & Forcing products, PET, bias correction & provisional: ERA5 / GFS as Delft model, no bias correction; PET pending\\
+D004 & Calibration and ungauged strategy & proposed, pending\\
+D005 & Export interfaces & provisional: Delft3D-4 river spec; ROMS pending\\
+D006 & Software environment & approved: conda-forge, Python 3.12, exact lock\\
+D007 & Projected CRS & provisional: EPSG:32723\\
+D008 & Supplementary literature & proposed, pending\\
+D009 & Data access and storage budget & approved: 15 / 15 / 10\,GB, ceiling 40\,GB\\
+D010 & Repository housekeeping & approved: separate branch, user commit pattern\\
+D011 & Terrain resolution threshold & approved: $\le$\SI{30}{m} (was \SI{15}{m})\\
+D012 & Terrain engine, grid, conditioning & approved: WhiteboxTools, derived \SI{30}{m} UTM grid, least-cost breaching, bay mask; pilot proposals P1–P7 approved\\
+D013 & Hydrography reference (IBGE BC25) & approved: source and 4-layer download; licence still to check\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------ 2
+\section{Study area}
+
+The Guanabara Bay basin (Fig.~\ref{fig:area}) drains the Serra dos Órgãos and the Serra do Mar
+(up to $\sim$\SI{2200}{m}) towards the bay through very flat lowlands:
+\begin{itemize}[leftmargin=1.2em]
+\item the Baixada Fluminense in the west;
+\item the Guapimirim mangroves in the north-east.
+\end{itemize}
+Many lower river courses are canalised, and several drain through tidal channels that reach several
+kilometres inland. These two traits drive most of the difficulties described below:
+\begin{itemize}[leftmargin=1.2em]
+\item flat terrain, where small elevation errors redirect flow;
+\item engineered channels, which follow topography only loosely.
+\end{itemize}
+
+The 14 outlets are the river boundary cells of the operational Delft3D-4 Guanabara model
+(Table~\ref{tab:outlets}). Their positions come from the model's \code{.bnd} and \code{.grd} files.
+They are labelled \emph{unverified model cells}: they are where the hydrodynamic model injects water,
+not surveyed river mouths.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig01_study_area.png}
+\caption{Guanabara Bay basin on the derived \SI{30}{m} DEM (hypsometric tint over hillshade).
+Black line: area draining to the bay mask (\km{4077}). Light blue: bay mask; the thin blue lines
+mark the full Delft3D land-boundary polygon, including canal reaches. Numbered circles: Delft3D-4
+river boundary cells (Table~\ref{tab:outlets}).}
+\label{fig:area}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+\caption{Outlet inventory: the Delft3D-4 river boundaries. $(m,n)$ is the model grid cell; the mouth
+group joins boundaries that share one physical mouth.}
+\label{tab:outlets}
+\begin{tabular}{@{}rlllll l@{}}
+\toprule
+\# & River & Delft3D boundary & Lon (°) & Lat (°) & $(m,n)$ & Mouth group\\
+\midrule
+\inputtab{tables/tab_outlets.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------ 3
+\section{Data}
+
+\subsection{Inventory and acquisition}
+Before any download, the source, licence, size and access method were checked and approved
+(D009). Each asset is recorded with:
+\begin{itemize}[leftmargin=1.2em]
+\item URL or request;
+\item retrieval time (UTC);
+\item SHA-256 hash and size;
+\item lineage.
+\end{itemize}
+Raw data are not versioned.
+
+Large remote files were not downloaded whole. Only the needed parts were read over HTTP byte ranges:
+\begin{itemize}[leftmargin=1.2em]
+\item the internal tiles of the 2.05\,GB ANADEM GeoTIFF;
+\item the hydrography members of the 2.05\,GB BC25 zip.
+\end{itemize}
+Each part was checked against its hash or CRC32.
+
+\begin{table}[H]
+\centering\small
+\caption{Datasets used. Sizes are what was actually retrieved.}
+\label{tab:data}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.3cm}X>{\raggedright\arraybackslash}p{2.0cm}@{}}
+\toprule
+Dataset & Role & Resolution / content & Retrieved\\
+\midrule
+ANADEM v1 (ANA/SNIRH) & Base terrain (D001) & Geographic WGS84, \ang{;;0.97} grid ($\approx$\SI{29.8}{}$\times$\SI{27.7}{m}); derived from Copernicus GLO-30 (1″). Bay $\approx$\SI{0}{m} (not nodata). Data licence not stated. & 96 tiles, 52.4\,MB\\
+IBGE MDE RJ25 & Terrain comparison only & \SI{20}{m} surface model, integer metres; 2 classified sheets missing in the basin & 1 sheet, 0.5\,MB\\
+IBGE BC25\_RJ (EDGV 3.0, 2018) & Hydrography: QC and burning (D013) & 1:25\,000 vector; 262\,461 drainage reaches statewide; SIRGAS 2000 & 4 layers, 115.9\,MB\\
+Delft3D-4 Guanabara model & Estuary polygon, outlets & Land boundary \code{.ldb}; 14 type-T river boundaries & local files\\
+ERA5 (Copernicus CDS) & Forcing sample (D003) & \ang{0.25}, hourly total precipitation; CC-BY-4.0 & Jan 2024, 0.14\,MB\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig02_data_sources.png}
+\caption{Data coverage.
+(a)~ANADEM internal tiles ($512\times512$ cells) retrieved by byte range.
+(b)~IBGE BC25 drainage network: thin, all reaches; thick, the 25 river names burned into the DEM.
+(c)~ERA5 total precipitation for January 2024 on the native \ang{0.25} grid.}
+\label{fig:data}
+\end{figure}
+
+\subsection{Choice of terrain model}
+No free DEM at \SI{15}{m} or finer covers the basin, so the threshold was relaxed to \SI{30}{m}
+(D011). Two candidates were compared on one RJ25 sheet north of the bay (Fig.~\ref{fig:dem}).
+
+RJ25 sits systematically above ANADEM. The 20\,727 sampled pairs give these differences:
+\begin{itemize}[leftmargin=1.2em]
+\item mean \SI{+12.4}{m} overall;
+\item \SI{+2.8}{m} below \SI{10}{m} of elevation;
+\item about \SI{+16}{}–\SI{18}{m} on forested slopes.
+\end{itemize}
+This pattern is consistent with RJ25 being a surface model (canopy) and ANADEM a terrain model; a
+vertical-datum contribution has not been verified.
+
+RJ25 also has two drawbacks for drainage:
+\begin{itemize}[leftmargin=1.2em]
+\item it stores integer metres with a minimum of \SI{1}{m}, which creates artificial flats in the
+lowlands;
+\item two classified sheets over the Tijuca massif are missing.
+\end{itemize}
+ANADEM was therefore adopted as the base (D001), with RJ25 kept for comparison.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig03_dem_comparison.png}
+\caption{RJ25 sheet 27452-NE (a) and ANADEM resampled onto the RJ25 \SI{20}{m} grid (b).
+(c)~RJ25$-$ANADEM against ANADEM elevation: cell density (log scale) and the median per
+\SI{100}{m} band (orange).}
+\label{fig:dem}
+\end{figure}
+
+\subsection{Precipitation forcing and accumulation semantics}
+Accumulated precipitation is converted to interval depths by one rule. Each record $i$ is an
+accumulation $T_i$ over a half-open window $[s_i, e_i)$, ordered by $e_i$. The interval depth is
+\begin{equation}
+d_i =
+\begin{cases}
+T_i - T_{i-1}, & s_i = s_{i-1}\quad\text{(running total within one window)},\\
+T_i, & \text{otherwise (a new window starts at } s_i\text{)},
+\end{cases}
+\qquad \text{interval } [\max(s_i, e_{i-1}),\, e_i).
+\end{equation}
+The window bounds are taken from the product metadata (GRIB \code{stepRange}). This one rule covers
+four conventions:
+\begin{itemize}[leftmargin=1.2em]
+\item ERA5: hourly windows;
+\item ERA5-Land: daily reset;
+\item IFS: accumulation from the forecast start;
+\item GFS: \SI{6}{h} buckets.
+\end{itemize}
+It also enforces three safeguards:
+\begin{itemize}[leftmargin=1.2em]
+\item missing values (NaN, masked or non-finite) stay missing and are flagged, never zero;
+\item negative increments are flagged, never silently clipped;
+\item different forecast cycles are never differenced against each other.
+\end{itemize}
+
+The ERA5 sample confirmed the encoding empirically:
+\begin{itemize}[leftmargin=1.2em]
+\item base times are 06 and 18~UTC, with steps 0–1 to 11–12~h;
+\item every record is its own \SI{1}{h} window, so the record valid at 00~UTC holds 23–24~UTC of the
+previous day;
+\item January 2024 yields 744 contiguous hourly intervals with no flags (Fig.~\ref{fig:era5}).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig04_era5_series.pdf}
+\caption{ERA5 sample, January 2024: (a)~hourly precipitation and (b)~cumulative total, both
+averaged over the 42 grid cells of the requested box. This is an unweighted box mean, not a basin
+average; basin weighting is still to be decided. The figure shows the 744 one-hour windows ending
+01~Jan 00~UTC to 31~Jan 23~UTC. The 23–24~UTC window of 31~January has valid time 1~February
+00~UTC, which was not requested; it is absent, not zero.}
+\label{fig:era5}
+\end{figure}
+
+% ------------------------------------------------------------------ 4
+\section{Software and reproducibility}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Environment (D006).}
+  \begin{itemize}
+  \item Conda-forge only, Python 3.12, with an exact explicit lock file (URLs and MD5).
+  \item The terrain engine is WhiteboxTools 2.4.0 (MIT licence). It is called as an executable, so
+  the project licence, still undefined, stays open.
+  \end{itemize}
+\item \textbf{Package \code{rainfall\_runoff}.}
+  \begin{itemize}
+  \item Strict configuration schema: unknown keys rejected, UTC-only times, projected CRS checked,
+  paths relative to the configuration file.
+  \item Provenance: atomic writes, append-only JSONL manifests, credential screening, storage-budget
+  check.
+  \item Accumulation module (above) and water-balance checks.
+  \item Command-line interface \code{rrt}.
+  \end{itemize}
+\item \textbf{Quality gates.}
+  \begin{itemize}
+  \item 71 unit tests pass; \code{ruff} and \code{mypy --strict} are clean.
+  \item An independent review of the skeleton found three major issues, all fixed: masked arrays,
+  missing times, and a water-balance check that could hide water creation.
+  \end{itemize}
+\item \textbf{Pilot scripts.}
+  \begin{itemize}
+  \item \code{tools/pilot/terrain\_pilot.py} runs the whole terrain chain from configuration and
+  command-line parameters.
+  \item Each run writes \code{pilot\_summary.json} with every parameter, area and check.
+  \item Figures and tables in this report are regenerated from those files
+  (\code{tools/report/}).
+  \end{itemize}
+\end{itemize}
+
+% ------------------------------------------------------------------ 5
+\section{Terrain methodology}
+
+\subsection{Workflow}
+Figure~\ref{fig:workflow} summarises the chain. All steps run on one derived grid, and every
+parameter is recorded per run.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  node distance=4mm and 6mm,
+  data/.style={draw=blue1,fill=blue1l!55,rounded corners=2pt,align=center,minimum height=8mm,
+    text width=26mm,inner sep=3pt},
+  proc/.style={draw=ink2,fill=white,rounded corners=2pt,align=center,minimum height=8mm,
+    text width=34mm,inner sep=3pt},
+  key/.style={draw=orange1,fill=orange1!12,rounded corners=2pt,align=center,minimum height=8mm,
+    text width=34mm,inner sep=3pt},
+  outp/.style={draw=aqua1,fill=aqua1!14,rounded corners=2pt,align=center,minimum height=8mm,
+    text width=30mm,inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]},draw=ink2,line width=0.6pt}]
+\node[data] (anadem) {ANADEM v1 tiles\\(byte range)};
+\node[data,below=of anadem] (ldb) {Delft3D land\\boundary (.ldb)};
+\node[data,below=of ldb] (bc25) {IBGE BC25\\drainage lines};
+\node[data,below=of bc25] (bnd) {Delft3D river\\boundaries (14)};
+
+\node[proc,right=of anadem] (mos) {Mosaic, verbatim\\(no resampling)};
+\node[proc,below=of mos] (rep) {Reproject once:\\EPSG:32723, \SI{30}{m}, bilinear};
+\node[proc,below=of rep] (mask) {Estuary mask:\\opening \SI{100}{m}};
+\node[key,below=of mask] (burn) {Burn 25 BC25 rivers\\($-\delta$ m)};
+\node[proc,below=of burn] (cond) {Least-cost breach\\+ residual fill};
+
+\node[proc,right=of mos] (d8) {D8 pointer and\\flow accumulation};
+\node[proc,below=of d8] (term) {Terminal cells:\\estuary / sea / edge / pit};
+\node[key,below=of term] (snap) {Mouth assignment\\along water paths ($\le$\SI{3}{km})};
+\node[key,below=of snap] (split) {Split shared mouths\\by own-river area};
+\node[proc,below=of split] (ws) {Watersheds and checks};
+
+\node[outp,right=of term] (o1) {Catchment rasters};
+\node[outp,below=of o1] (o2) {Areas, shares,\\QC metrics (JSON)};
+\node[outp,below=of o2] (o3) {Inputs for forcing\\aggregation (next)};
+
+\draw[arr] (anadem) -- (mos);
+\draw[arr] (mos) -- (rep);
+\draw[arr] (rep) -- (mask);
+\draw[arr] (ldb.east) -- ++(3mm,0) |- (mask.west);
+\draw[arr] (mask) -- (burn);
+\draw[arr] (bc25.east) -- ++(3mm,0) |- (burn.west);
+\draw[arr] (burn) -- (cond);
+\draw[arr] (cond.east) -- ++(3mm,0) |- (d8.west);
+\draw[arr] (d8) -- (term);
+\draw[arr] (term) -- (snap);
+\draw[arr] (bnd.east) -- ++(1.5mm,0) |- ($(snap.west)+(0,-1.5mm)$);
+\draw[arr] (snap) -- (split);
+\draw[arr] (split) -- (ws);
+\draw[arr] (ws.east) -- ++(3mm,0) |- (o1.west);
+\draw[arr] (ws.east) -- ++(3mm,0) |- (o2.west);
+\draw[arr,dashed] (o2) -- (o3);
+\end{tikzpicture}
+\caption{Terrain workflow. Blue: inputs. White: standard processing. Orange: steps added in
+pilot runs v2 and v3 to handle flat, engineered lowlands. Green: outputs.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Derived grid}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Mosaic.} The 96 ANADEM tiles are mosaicked exactly as stored, in geographic
+coordinates.
+\item \textbf{Reprojection.} The mosaic is reprojected \emph{once} to EPSG:32723 at \SI{30}{m} with
+bilinear interpolation: $5729\times4151$ cells covering \SI{171.9}{}$\times$\SI{124.5}{km}.
+\item \textbf{Status of the grid.} The spacing is at least the native one, so no false resolution is
+created. The grid is still called \emph{derived}, never native.
+\item \textbf{Why project.} Metric areas and lengths are exact in UTM, and every tool assumes square
+cells.
+\end{itemize}
+
+\subsection{Estuary mask}
+In ANADEM the bay is at about \SI{0}{m}, not nodata, so it must be masked to act as the drainage
+sink. The mask is the Delft3D land-boundary polygon $P$ (\km{357.3}, 27 islands) after a
+morphological opening with a disc $B_r$ of radius $r=w/2$:
+\begin{equation}
+M = (P \ominus B_{w/2}) \oplus B_{w/2}, \qquad w = \SI{100}{m}.
+\end{equation}
+The opening removes channel reaches narrower than $w$ (option~(i) of D012), and only the largest
+connected part is kept (\km{352.5}). As a result, rivers reach the bay close to the Delft3D boundary
+cells instead of far up narrow canals.
+
+Wider tidal channels survive (Fig.~\ref{fig:mask}b,c): the Iguaçu/Sarapuí channel and the old
+Macacu/Caceribu channel. This was decisive for outlet assignment (Section~\ref{sec:snap}).
+
+Mask cells and open-sea nodata become nodata in the DEM; WhiteboxTools treats nodata as an outflow
+boundary.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig06_estuary_mask.png}
+\caption{Estuary mask. Light blue: mask after the \SI{100}{m} opening. Red: removed narrow reaches
+(\km{4.8}). (b)~Iguaçu/Sarapuí and (c)~Guapimirim/Caceribu sectors; numbers as in
+Table~\ref{tab:outlets}.}
+\label{fig:mask}
+\end{figure}
+
+\subsection{Stream burning (C3)}
+The selected BC25 river lines $L$ are rasterised on the derived grid. The DEM is lowered along
+them before masking and breaching:
+\begin{equation}
+z'(c) = z(c) - \delta\,\mathbb{1}_L(c), \qquad \delta \in \{2, 5, 10\}\ \si{m}.
+\end{equation}
+Burning is limited to named main channels. All 262\,000 reaches were not burned, because small,
+misaligned lines would cut false channels across divides. The final list holds 25 names:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{P3 (main stems), 15 names:} Macacu, Guapi, Guapimirim, Guapiaçu (two spellings),
+Caceribu, Iguaçu, Sarapuí (three spellings), Estrela, Inhomirim, Saracuruna and São João de Meriti
+(two spellings).
+\item \textbf{P6 (Caceribu link), 1 name:} the reaches that BC25 spells ``Rio Casseribu''.
+\item \textbf{P5 (one river per Delft3D outlet), 9 names:} including both spellings of the
+Roncador.
+\end{itemize}
+The \emph{Canal Imunana} is deliberately not burned. It is a man-made diversion (a bifurcation) that a
+single-direction D8 scheme cannot represent.
+
+\subsection{Depression handling}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Breaching.} Depressions are first breached along least-cost paths, with a search
+distance of 100 cells and minimum-distance breaching (WhiteboxTools
+\code{BreachDepressionsLeastCost}).
+\item \textbf{Filling.} The residual depressions are then filled, with flat correction
+(\code{FillDepressions --fix\_flats}).
+\item \textbf{Why breach first.} Breaching changes the DEM much less than filling alone, which would
+create large artificial plains in the Baixada.
+\end{itemize}
+
+Within the area draining to the bay (Fig.~\ref{fig:cond}):
+\begin{itemize}[leftmargin=1.2em]
+\item 80\,001 cells were lowered: median \SI{0.47}{m}, 99th percentile \SI{8.9}{m}, maximum
+\SI{25.8}{m};
+\item 22\,201 cells were raised: median \SI{0.14}{m}, 99th percentile \SI{14.7}{m}, maximum
+\SI{39.8}{m};
+\item the largest fills, still to be inspected, are isolated basins such as reservoirs.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig07_conditioning.png}
+\caption{Elevation change from conditioning ($z_{\text{conditioned}} - z_{\text{burned}}$), widened
+for display. Blue: breaching; red: filling. In (a), red traces along some burned rivers show where
+the trench crossed higher ground and was partly refilled. (b)~Baixada detail; black: burned
+lines.}
+\label{fig:cond}
+\end{figure}
+
+\subsection{Flow routing}
+On the conditioned DEM, a D8 pointer and the flow accumulation $a(c)$ (in cells) are computed;
+areas follow as $A = a\,\Delta x^2$ with $\Delta x = \SI{30}{m}$ (Fig.~\ref{fig:acc}).
+
+Every \emph{terminal} cell ends a flow path, either by pointing into nodata or by having no lower
+neighbour. Each terminal cell is classified by its neighbourhood:
+\begin{itemize}[leftmargin=1.2em]
+\item estuary mask;
+\item other nodata (sea);
+\item grid edge;
+\item interior pit.
+\end{itemize}
+
+The upstream area of each class gives two checks:
+\begin{itemize}[leftmargin=1.2em]
+\item the area draining to the estuary;
+\item a truncation check: the area draining off the grid edge must be negligible, or the DEM subset
+is too small.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig08_flow_accumulation.png}
+\caption{Flow accumulation on the conditioned DEM (run v3, \SI{10}{m} burn). Line brightness and width
+increase with upstream area. Grey line: area draining to the bay.}
+\label{fig:acc}
+\end{figure}
+
+\subsection{Outlet assignment along water paths (P1)}
+\label{sec:snap}
+Run v1 used a common rule: snap each model cell to the largest-accumulation terminal cell within a
+straight-line radius of \SI{1.5}{km}. It failed wherever the Delft3D cell sits at the seaward end of a
+tidal channel (Fig.~\ref{fig:snap}a,b). The DEM river enters the mask at the channel head,
+1.5–2.3\,km inland, so the rule picked small side streams instead.
+
+Run v2 replaces the radius by a path length inside the estuary mask $M$. From the seed cells
+$\sigma_g$ of each mouth group $g$, a multi-source shortest-path search inside $M$ (8-connected,
+steps $\Delta x$ and $\sqrt2\,\Delta x$) gives each water cell $w$ a distance and a nearest group:
+\begin{equation}
+D(w) = \min_{g}\, \ell_M(\sigma_g, w), \qquad G(w) = \arg\min_{g}\, \ell_M(\sigma_g, w),
+\qquad D \le \SI{3}{km}.
+\end{equation}
+Here $\ell_M$ is the shortest path length inside the mask, and each seed is the mask cell nearest to
+the model cell.
+
+Each estuary terminal cell $t$ then takes the group of its nearest labelled water neighbour. Each
+catchment is the union of the watersheds of its terminal cells, so several mouths can feed one
+boundary. Terminal cells farther than \SI{3}{km} by water stay unassigned.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig09_snapping.png}
+\caption{Outlet assignment in the Baixada (left) and the Guapimirim sector (right).
+(a,b)~Run v1: straight-line snapping (red diamonds), which lands on side streams.
+(c,d)~Run v3: blue shading is the water-path distance from the model cells inside the mask; orange
+diamonds are the largest mouth assigned to each group. Blue lines: DEM streams $>$\km{2}.}
+\label{fig:snap}
+\end{figure}
+
+\subsection{Shared mouths (P2)}
+Two pairs of Delft3D boundaries share one physical mouth: Iguaçu/Sarapuí and Roncador/Canal de
+Magé. Within such a group of total area $A_g$, the split works as follows.
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Own area.} For each member $k$, the own-river area is the largest accumulation found on
+its BC25 lines $L_k$ inside the group catchment $C_g$:
+\begin{equation}
+A_k^{\text{own}} = \Delta x^2 \max_{c \in L_k \cap C_g} a(c).
+\end{equation}
+\item \textbf{Main stem.} The member with the largest own area is the main stem.
+\item \textbf{Areas.} Each tributary keeps its own area; the main stem receives the remainder:
+\begin{equation}
+A_{\text{main}} = A_g - \sum_{k \ne \text{main}} A_k^{\text{own}}.
+\end{equation}
+\end{enumerate}
+The resulting shares (Table~\ref{tab:areas}) are the proposed weights for splitting discharge
+between the two boundaries.
+
+% ------------------------------------------------------------------ 6
+\section{Results}
+
+\subsection{Evolution across pilot runs}
+Each run fixed problems identified in the previous one (Fig.~\ref{fig:evol}, Fig.~\ref{fig:areas},
+Table~\ref{tab:runs}).
+\begin{description}[leftmargin=1.2em,style=nextline]
+\item[Run v1] Straight-line snapping and no burning. Only \km{837} (21\,\%) of the area draining to
+the bay reached the 14 boundaries. In addition, the DEM sent the Macacu and Guapiaçu into the
+Caceribu channel, forming one \km{2229} mouth.
+\item[Run v2] Water-path assignment (P1), splitting of shared mouths (P2) and burning of 15 main
+stems (P3). The assigned area rose to 95\,\%. Three systems were still misrouted:
+  \begin{itemize}
+  \item the Caceribu joined the Guapi-Macacu (\km{2133});
+  \item the Guaxindiba and Alcântara drained to the Caceribu mouth;
+  \item the Roncador did not reach its cell.
+  \end{itemize}
+\item[Run v3] Changes P5–P7:
+  \begin{itemize}
+  \item the river of every outlet is burned (P5);
+  \item the Caceribu is linked to the old lower Macacu channel through the BC25 ``Rio Casseribu''
+  reaches, following the expert confirmation that the Caceribu reaches the bay that way (P6, recorded in D012);
+  \item burn depths of 2, 5 and \SI{10}{m} are compared (P7).
+  \end{itemize}
+The north-east catchments now follow the BC25 topology.
+\end{description}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig10_catchments_evolution.png}
+\caption{Catchments assigned to the Delft3D boundaries in runs v1 (a), v2 (b) and v3 with a
+\SI{10}{m} burn (c). The colour of each outlet is the same in all figures; grey marks the smaller
+outlets.}
+\label{fig:evol}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/fig12_areas_by_run.pdf}
+\caption{Catchment area per outlet in the three runs (log scale). Hollow marker: zero area (v1,
+Canal de Magé snapped to the same cell as the Roncador).}
+\label{fig:areas}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Run-level checks. Burned cells are counted on the \SI{30}{m} grid. ``Near'' is the share of
+BC25 named-river cells within \SI{60}{m} of a DEM stream ($\ge$\km{1}), for burned names and for
+the other names. The second value is a weak check, because it includes small creeks whose heads
+drain less than \km{1}.}
+\label{tab:runs}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Run & Names & Cells & To estuary & Grid edge & Pits & Assigned & Near, burned & Near, other\\
+ & & & (km²) & (km²) & (km²) & (km²) & (\%) & (\%)\\
+\midrule
+\inputtab{tables/tab_runs.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Final catchment set (run v3, 10 m burn; pending approval)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig11_catchments_final.png}
+\caption{Catchments of the 14 Delft3D-4 river boundaries (run v3, \SI{10}{m} burn). Large numbers
+mark catchments larger than \km{60}. Grey areas are smaller outlets or drain to the bay outside any
+boundary. Dark blue lines: DEM streams $>$\km{15}. Sarapuí (4) and Canal de Magé (10) are drawn at
+their own-river outlets; the area split is given in Table~\ref{tab:areas}.}
+\label{fig:final}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Catchment area (km²) per Delft3D boundary in each run. The share applies to boundaries
+that split one mouth.}
+\label{tab:areas}
+\begin{tabular}{@{}rlrrrrrlr@{}}
+\toprule
+\# & River & v1 & v2 & v3, 2 m & v3, 5 m & v3, 10 m & Split & Share\\
+\midrule
+\inputtab{tables/tab_areas.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+For orientation only, two comparisons:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Total area.} The \km{4077} draining to the bay is of the order of commonly quoted
+values for the basin ($\sim$\km{4000}). That figure has not yet been sourced from a reviewed
+reference (D008).
+\item \textbf{Guapi-Macacu to Caceribu.} The area ratio is 1.51. The constant discharges in the
+Delft3D project tables give 46.9/33.9 = 1.38, but those are model inputs, not observations.
+\end{itemize}
+Neither comparison is a validation.
+
+\subsection{Sensitivity to burn depth}
+Across 2, 5 and \SI{10}{m} (Fig.~\ref{fig:sens}), every outlet except two changes by at most
+0.3\,\%. The two exceptions are Roncador and Suruí (Fig.~\ref{fig:ron}).
+
+BC25 maps an unnamed, \emph{intermittent} watercourse (\SI{2.7}{km}) from the Roncador to the head
+of the Suruí. At 2 and \SI{5}{m}, the DEM sends the whole upper Roncador through that link. At
+\SI{10}{m} the Roncador stays on its mapped main channel:
+\begin{itemize}[leftmargin=1.2em]
+\item Roncador: \km{108}, plus \km{18} for Canal de Magé;
+\item Suruí: \km{90}.
+\end{itemize}
+\SI{10}{m} is therefore the recommended pilot depth. That recommendation awaits approval.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/fig13_burn_sensitivity.pdf}
+\caption{Catchment area per outlet for burn depths of 2, 5 and \SI{10}{m} (run v3).}
+\label{fig:sens}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig14_roncador.png}
+\caption{Upper Roncador with (a)~\SI{5}{m} and (b)~\SI{10}{m} burn. Red line: BC25 Roncador (both
+spellings). Black: Suruí. Dashed yellow: intermittent BC25 link between them. Fill colours as in
+Fig.~\ref{fig:final}.}
+\label{fig:ron}
+\end{figure}
+
+% ------------------------------------------------------------------ 7
+\section{Limitations and open issues}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Validation.} No independent catchment areas or discharges have been compared yet.
+ANA telemetry did not return discharge for these rivers in 2020–2023, and ANA credentials are not
+yet available. No result here may be called validated.
+\item \textbf{Terrain.}
+  \begin{itemize}
+  \item The \SI{30}{m} grid is derived from a 1″ product and cannot resolve narrow urban canals,
+  culverts or embankments.
+  \item Breaching may cut through road and rail embankments; this has not been checked against BC25
+  structures.
+  \item The deepest in-basin fill (\SI{39.8}{m}) remains to be inspected.
+  \end{itemize}
+\item \textbf{Bifurcations.} D8 sends all flow one way. The Canal Imunana diversion (Macacu to the
+old lower channel) and the intermittent Roncador–Suruí link are represented as single-direction
+routes.
+\item \textbf{Unassigned area.} \km{213} drains to the bay outside the \SI{3}{km} water-path search:
+coastal strips and canals of Rio de Janeiro and Niterói with no Delft3D boundary. Their treatment is
+a coastal-integration decision.
+\item \textbf{Licences.} The ANADEM data licence is not stated, and the BC25 terms of use have not
+been checked.
+\item \textbf{Literature.} Algorithm references for the conditioning methods are not yet
+catalogued (D008); this report therefore cites tools and datasets, not papers.
+\item \textbf{Tooling.} WhiteboxTools 2.4.0 \code{FillDepressions} occasionally panicked and
+succeeded unchanged on rerun. The pilot retries once and logs each retry.
+\item \textbf{Forcing.} The ERA5 series is a box mean, not a basin-weighted average. PET and basin
+weighting are not yet decided.
+\end{itemize}
+
+% ------------------------------------------------------------------ 8
+\section{Pending decisions and next steps}
+\begin{enumerate}[leftmargin=1.4em]
+\item Approve the \SI{10}{m} burn depth and freeze run v3 as the Phase~2 catchment set.
+\item Decide how to treat the \km{213} that drains to the bay without a Delft3D boundary:
+  \begin{itemize}
+  \item ignore it;
+  \item add it to the nearest boundary;
+  \item add new discharge points to the hydrodynamic model.
+  \end{itemize}
+\item Phase~3, forcing: aggregate ERA5 (hindcast) and GFS (forecast) to the catchments with
+fractional cell weights (method to be proposed), and choose a PET method.
+\item Rainfall–runoff model structure and time step (D002), and calibration and regionalisation for
+ungauged catchments (D004).
+\item Find observed discharge for independent validation (ANA, INEA, literature).
+\item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
+operational repository.
+\end{enumerate}
+
+% ------------------------------------------------------------------ appendix
+\appendix
+\section{Reproducing this report}
+All paths are relative to the repository root. Run inside the project environment
+(\code{conda run -n rainfall-runoff}).
+\begin{small}
+\begin{verbatim}
+# environment
+conda create -n rainfall-runoff --file conda-linux-64.lock
+pip install --no-deps --no-build-isolation -e .
+
+# terrain pilot, run v3 (repeat with --burn-depth 2 and 5)
+python tools/pilot/terrain_pilot.py configs/guanabara.example.yaml \
+  anadem_v1/23K_subset_guanabara_basin terrain_pilot_v3_b10 \
+  --snap-mode water --water-path-max 3000 \
+  --outlet-rivers configs/guanabara/outlet_rivers_bc25.csv \
+  --burn-lines ibge_bc25/rj_2018_edgv3.0/hid_trecho_drenagem_l.shp \
+  --burn-names configs/guanabara/burn_rivers_bc25_v3.txt --burn-depth 10
+
+# figures, tables, PDF
+python tools/report/make_figures.py docs/report/figures
+python tools/report/make_tables.py  docs/report/tables
+cd docs/report && tectonic report.tex
+\end{verbatim}
+\end{small}
+
+\noindent The full audit trail is in \code{docs/HANDOFF.md}, \code{docs/DECISIONS.md},
+\code{docs/decisions/} and \code{docs/audit/} (in particular \code{PHASE2\_TERRAIN\_PILOT.md}).
+
+\end{document}

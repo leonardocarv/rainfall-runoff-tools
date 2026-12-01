@@ -258,3 +258,12 @@ Guapimirim?".
 - **Next step.** Freeze run v3 b10 as the Phase 2 catchment set. Then decide the 212.8 km²
   unassigned area before moving to forcing aggregation.
 - Not validated: no independent catchment areas or flows have been compared.
+
+**Correction (2026-12-01).** The run v3 section says the burn list has "26 names". It has **25**: the 15 P3 names, 1 P6 name ("Rio Casseribu") and 9 P5 names, counting both Roncador spellings. The run summaries record 25 names and 13,516 cells.
+
+**Conditioning magnitude, run v3 b10.** Restricted to cells that drain to the estuary
+(`docs/report/figures/conditioning_stats.json`):
+- **Breaching:** 80,001 cells lowered. Median 0.47 m, p99 8.9 m, max 25.8 m; 679 cells by more than 10 m.
+- **Filling:** 22,201 cells raised. Median 0.14 m, p99 14.7 m, max 39.8 m.
+- **Outside the bay basin:** the deepest breach (144 m) and the deepest fill are outside the basin and do not affect the catchments.
+- **Still to inspect:** the deepest in-basin fill (39.8 m), which may be a reservoir or a DEM artefact.

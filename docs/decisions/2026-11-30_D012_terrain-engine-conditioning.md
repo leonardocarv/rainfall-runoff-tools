@@ -66,3 +66,6 @@ User: "aprovado" (P1–P4; P2 recorded as split by area, the recommended option)
 
 ## Addendum 2026-12-01: P5–P7 approved, run v3
 User: "aprovado, Caceribu pelo antigo leito do Macacu". Run v3 (26 burned BC25 names incl. "Rio Casseribu" link and both Roncador spellings; depths 2/5/10 m) in docs/audit/PHASE2_TERRAIN_PILOT.md. Recommendation pending approval: burn depth 10 m (only depth keeping the upper Roncador on its channel); freeze v3 b10 as the Phase 2 catchment set.
+
+## Addendum 2026-12-01: correction
+The run v3 addendum says "26 burned BC25 names"; the correct count is 25 (see docs/audit/PHASE2_TERRAIN_PILOT.md, correction note).
