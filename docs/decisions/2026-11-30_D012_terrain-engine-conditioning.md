@@ -63,3 +63,6 @@ whitebox_tools 2.4.0 (conda-forge, py312hc767a74_4) added to environment.yml and
 
 ## Addendum 2026-12-01: P1–P4 approved, run v2
 User: "aprovado" (P1–P4; P2 recorded as split by area, the recommended option). Run v2 assigns 94.8 % of the estuary-draining area to Delft outlets; remaining routing problems (Caceribu, Guaxindiba, Roncador/Magé) and proposals P5–P7 in docs/audit/PHASE2_TERRAIN_PILOT.md. The run v1 description of the Macacu in BC25 was corrected there (bifurcation at Canal Imunana).
+
+## Addendum 2026-12-01: P5–P7 approved, run v3
+User: "aprovado, Caceribu pelo antigo leito do Macacu". Run v3 (26 burned BC25 names incl. "Rio Casseribu" link and both Roncador spellings; depths 2/5/10 m) in docs/audit/PHASE2_TERRAIN_PILOT.md. Recommendation pending approval: burn depth 10 m (only depth keeping the upper Roncador on its channel); freeze v3 b10 as the Phase 2 catchment set.

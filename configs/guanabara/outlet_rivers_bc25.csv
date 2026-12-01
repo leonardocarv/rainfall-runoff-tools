@@ -7,9 +7,9 @@ rio_iguacu,iguacu_sarapui,Rio Iguaçu,
 rio_estrela,rio_estrela,Rio Estrela;Rio Inhomirim;Rio Saracuruna,
 rio_surui,rio_surui,Rio Suruí,
 rio_iriri,rio_iriri,Rio Iriri,
-rio_rocandor,roncador_mage,Rio Santo Aleixo ou Roncador,Delft cell 271 m from Canal de Magé cell (P2 split by area)
+rio_rocandor,roncador_mage,Rio Santo Aleixo ou Roncador;Rio Santo Aleixo Roncador,Delft cell 271 m from Canal de Magé cell (P2 split by area)
 canal_de_mage,roncador_mage,Canal de Magé,
 rio_guapi_macacu,rio_guapi_macacu,Rio Guapimirim;Rio Guapi;Rio Guapiaçú;Rio Guapiaçu;Rio Macacu,upper Macacu reaches this mouth via Rio Guapi (BC25)
 rio_guarai,rio_guarai,Rio Guaraí,
-rio_caceribu,rio_caceribu,Rio Caceribu ou Cacerebu;Rio Macacu,lowest reach is named Rio Macacu in BC25 (old channel fed by Canal Imunana)
+rio_caceribu,rio_caceribu,Rio Caceribu ou Cacerebu;Rio Casseribu;Rio Macacu,"lowest reach is named Rio Macacu in BC25 (old channel); Caceribu joins it via Rio Casseribu (user, 2026-12-01)"
 rio_guaxindiba,rio_guaxindiba,Rio Guaxindiba,

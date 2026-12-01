@@ -86,7 +86,16 @@ def wbt(tool: str, *args: str) -> None:
     cmd = [exe, f"--run={tool}", *args, "-v=false"]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
-        raise RuntimeError(f"{tool} failed:\n{res.stdout}\n{res.stderr}")
+        # WhiteboxTools 2.4.0 FillDepressions panicked once ("Error unwrapping
+        # 'output'") and succeeded unchanged on rerun; retry once and record it.
+        first = (res.stdout + res.stderr).strip()[-300:]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        WBT_RETRIES.append({"tool": tool, "first_error": first, "retry_ok": res.returncode == 0})
+        if res.returncode != 0:
+            raise RuntimeError(f"{tool} failed twice:\n{res.stdout}\n{res.stderr}")
+
+
+WBT_RETRIES: list[dict[str, Any]] = []
 
 
 def mosaic_tiles(tile_dir: Path, out: Path) -> dict[str, object]:
@@ -733,6 +742,7 @@ def main(argv: list[str] | None = None) -> int:
     assigned = float((bas > 0).sum() * cell_km2)
     info["estuary_contributing_assigned_km2"] = assigned
     info["estuary_contributing_unassigned_km2"] = est_area - assigned
+    info["wbt_retries"] = WBT_RETRIES
     info["finished_utc"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     (out / "pilot_summary.json").write_text(
         json.dumps(info, indent=1, default=str), encoding="utf-8"

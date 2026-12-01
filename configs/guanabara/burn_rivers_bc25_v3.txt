@@ -1,0 +1,33 @@
+# BC25_RJ drainage names burned into the DEM, pilot run v3 (D012 C3; P3 + P5 + P6).
+# Canal Imunana is deliberately NOT burned: it is a bifurcation (diversion)
+# that a single-direction D8 cannot represent.
+# P3 main channels
+Rio Macacu
+Rio Guapi
+Rio Guapimirim
+Rio Guapiaçú
+Rio Guapiaçu
+Rio Caceribu ou Cacerebu
+Rio Iguaçu
+Canal de Sarapuí
+Rio Sarapuí
+Rio Sarapui
+Rio Estrela
+Rio Inhomirim
+Rio Saracuruna
+Rio São João de Meriti
+Canal São João de Meriti
+# P6: Caceribu reaches the bay through the old lower Macacu channel (user,
+# 2026-12-01). BC25 names the connecting reaches "Rio Casseribu".
+Rio Casseribu
+# P5: the BC25 river of every remaining Delft outlet (BC25 spells the upper
+# Roncador "Rio Santo Aleixo Roncador"; it joins the lower reach directly)
+Rio Guaxindiba
+Rio Santo Aleixo ou Roncador
+Rio Santo Aleixo Roncador
+Canal de Magé
+Rio Suruí
+Rio Iriri
+Rio Guaraí
+Rio Irajá
+Canal do Cunha

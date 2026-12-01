@@ -193,3 +193,68 @@ check.
   - This needs a decision on whether that is the right topology. The alternative is to keep the
     DEM/BC25 route to the Guapimirim.
 - **P7.** Burn-depth sensitivity (2, 5, 10 m) on the final configuration.
+
+# Run v3 (2026-12-01): P5–P7
+
+**Approval.** User: "aprovado, Caceribu pelo antigo leito do Macacu", answering "Aprova P5–P7? Para
+P6, você sabe se o Caceribu chega à baía pelo antigo leito do Macacu (célula `rio_caceribu`) ou pelo
+Guapimirim?".
+
+**Burn list.** `configs/guanabara/burn_rivers_bc25_v3.txt` has 26 names, 13,516 cells.
+- **P6.** A shortest-path trace on the BC25 network, excluding Canal Imunana, Rio Guapi, Rio
+  Guapimirim and the upper Macacu, links the Caceribu to the old lower Macacu channel through 3
+  reaches (3.3 km) named **"Rio Casseribu"** (a BC25 spelling variant).
+  - All 17 "Rio Casseribu" reaches are at least 1.8 km from the Guapi, Imunana and upper Macacu,
+    so burning the name adds no bifurcation.
+- **P5.** Adds the BC25 river of every other Delft outlet. BC25 spells the upper Roncador
+  "Rio Santo Aleixo Roncador"; it joins "Rio Santo Aleixo ou Roncador" directly at
+  (701111, 7496903), so both spellings are burned.
+- **P7.** The run was repeated at 2, 5 and 10 m: `terrain_pilot_v3_b2`, `_b5`, `_b10`.
+
+**Reliability.** WhiteboxTools 2.4.0 `FillDepressions` panicked intermittently ("Error unwrapping
+'output'") and succeeded unchanged when rerun. The script now retries once and records it in
+`wbt_retries`: 1 retry across the 3 final runs; an earlier attempt failed before the retry existed.
+
+| Outlet | b2 km² | b5 km² | b10 km² | v2 (b5) km² |
+|---|---|---|---|---|
+| canal_cunha | 71.1 | 71.1 | 71.1 | 71.1 |
+| rio_iraja | 29.0 | 29.0 | 29.0 | 29.0 |
+| rio_sao_joao_meriti | 183.7 | 183.7 | 183.7 | 183.7 |
+| rio_iguacu (main stem) | 576.6 | 576.6 | 576.6 | 576.6 |
+| rio_sarapui (tributary) | 153.2 | 153.2 | 153.2 | 153.2 |
+| rio_estrela | 350.0 | 350.0 | 350.0 | 350.0 |
+| rio_surui | 144.3 | 144.8 | **90.2** | 84.2 |
+| rio_iriri | 20.1 | 20.1 | 20.1 | 20.1 |
+| rio_rocandor (main stem) | 52.1 | 53.6 | **108.2** | 0.1 |
+| canal_de_mage (tributary) | 19.6 | 17.6 | 17.6 | 2.6 |
+| rio_guapi_macacu | 1,267.1 | 1,266.0 | 1,266.0 | 2,133.2 |
+| rio_guarai | 4.0 | 4.3 | 4.3 | 4.3 |
+| rio_caceribu | 837.9 | 840.0 | 839.8 | 242.4 |
+| rio_guaxindiba | 154.6 | 153.2 | 153.4 | 12.8 |
+| **assigned total** | 3,863.2 | 3,863.2 | 3,863.2 | 3,863.2 |
+| estuary-draining total | 4,078.1 | 4,076.8 | 4,077.0 | 4,076.0 |
+| burned BC25 cells within 60 m of a DEM stream | 85 % | 92 % | 93 % | 96 % (fewer names) |
+
+## Findings
+1. **Guapi-Macacu / Caceribu / Guaxindiba now follow the BC25 topology and the user's statement.**
+   - Guapi-Macacu (1,266 km²) contains the upper Macacu, Guapiaçu and Guapimirim.
+   - Caceribu (840 km²) contains the Caceribu, Aldeia and Tanguá.
+   - Guaxindiba (153 km²) contains the Guaxindiba and Alcântara.
+   - The Guapi-Macacu/Caceribu area ratio is 1.51. The Delft project's constant flows are
+     46.9/33.9 = 1.38; those are model inputs, not observations.
+2. **Burn depth only matters for the upper Roncador.** BC25 has an unnamed *temporary* watercourse
+   (5 reaches, 2.7 km) from the Roncador at (700895, 7499919) to the Suruí head at (698651, 7500219).
+   - At 2 and 5 m, the DEM sends the whole upper Roncador through that link to the Suruí.
+   - At 10 m it stays on its BC25 main channel; Roncador + Magé = 125.8 km² and Suruí = 90.2 km².
+   - All other outlets change by ≤ 0.3 % across 2–10 m.
+3. **The 212.8 km² not assigned to any Delft outlet** drains to the bay outside the 3 km water-path
+   search: coastal strips and rivers with no Delft boundary (e.g. Rio de Janeiro and Niterói
+   canals). Their treatment (ignore, lump into the nearest boundary, or new discharge points) is a
+   coastal-integration decision.
+
+## Recommendation (needs approval)
+- **Burn depth.** Adopt **10 m** as the pilot burn depth: it is the only tested value that keeps
+  every burned BC25 river on its own channel, and the other outlets are insensitive.
+- **Next step.** Freeze run v3 b10 as the Phase 2 catchment set. Then decide the 212.8 km²
+  unassigned area before moving to forcing aggregation.
+- Not validated: no independent catchment areas or flows have been compared.

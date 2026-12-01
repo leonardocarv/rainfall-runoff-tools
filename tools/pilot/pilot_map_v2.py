@@ -1,6 +1,8 @@
 """Case-specific QC figure for pilot run v2 (Guanabara): catchments, DEM streams, BC25 names.
 
-Not part of the toolkit. Usage: python tools/pilot/pilot_map_v2.py OUT.png X0 X1 Y0 Y1 (EPSG:32723)
+Not part of the toolkit. Usage:
+    python tools/pilot/pilot_map_v2.py OUT.png X0 X1 Y0 Y1 [RUN_NAME]
+X/Y in EPSG:32723; RUN_NAME defaults to terrain_pilot_v2.
 """
 
 import csv
@@ -16,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from rasterio.plot import plotting_extent
 
-P = "data/processed/terrain_pilot_v2/"
+P = f"data/processed/{sys.argv[6] if len(sys.argv) > 6 else 'terrain_pilot_v2'}/"
 src = rasterio.open(P + "catchments_outlets.tif")
 bas = src.read(1)
 T = src.transform
@@ -84,6 +86,9 @@ for r, pt in zip(o, p, strict=True):
 ax.set_xlim(x0, x1)
 ax.set_ylim(y0, y1)
 ax.legend(fontsize=7, loc="lower right")
-ax.set_title("v2: catchments (colours), DEM streams >5 km2 (orange/red), BC25 names, Delft cells")
+ax.set_title(
+    f"{P.split('/')[-2]}: catchments (colours), DEM streams >5 km2 (orange/red), "
+    "BC25 names, Delft cells"
+)
 plt.tight_layout()
 plt.savefig(sys.argv[1], dpi=85)
