@@ -60,3 +60,6 @@ Recorded as **approved**: A1 WhiteboxTools, B2, C2 + bay mask option (i), D8 bas
 
 ## Addendum 2026-12-01: pilot run v1
 whitebox_tools 2.4.0 (conda-forge, py312hc767a74_4) added to environment.yml and the lock (no other package changed). Pilot results and proposals P1–P4 (outlet assignment through the estuary mask, splitting shared mouths, selective BC25 burning, checks) in docs/audit/PHASE2_TERRAIN_PILOT.md; they need approval before run v2.
+
+## Addendum 2026-12-01: P1–P4 approved, run v2
+User: "aprovado" (P1–P4; P2 recorded as split by area, the recommended option). Run v2 assigns 94.8 % of the estuary-draining area to Delft outlets; remaining routing problems (Caceribu, Guaxindiba, Roncador/Magé) and proposals P5–P7 in docs/audit/PHASE2_TERRAIN_PILOT.md. The run v1 description of the Macacu in BC25 was corrected there (bifurcation at Canal Imunana).

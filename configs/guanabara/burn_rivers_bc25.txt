@@ -1,0 +1,18 @@
+# BC25_RJ drainage names burned into the DEM (D012 C3 / pilot P3).
+# Main channels only. Canal Imunana is deliberately NOT burned: it is a
+# bifurcation (diversion) that a single-direction D8 cannot represent.
+Rio Macacu
+Rio Guapi
+Rio Guapimirim
+Rio Guapiaçú
+Rio Guapiaçu
+Rio Caceribu ou Cacerebu
+Rio Iguaçu
+Canal de Sarapuí
+Rio Sarapuí
+Rio Sarapui
+Rio Estrela
+Rio Inhomirim
+Rio Saracuruna
+Rio São João de Meriti
+Canal São João de Meriti

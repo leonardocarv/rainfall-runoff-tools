@@ -102,3 +102,94 @@ The 25 largest DEM outlets hold 3,915 km² (96 %).
 ## Open items
 - BC25 licence: not stated in the technical note; IBGE terms of use still to be checked (D013).
 - Supplementary reference for the total basin area (D008).
+
+---
+
+# Correction to run v1, finding 2 (2026-12-01)
+
+The run v1 text above says that in BC25 the Macacu "meanders north to the Guapi-Macacu mouth".
+That is imprecise. In BC25:
+- **Upper Macacu and Guapiaçu:** they reach the straight "Rio Guapi" canal and, through it, the
+  Rio Guapimirim, which enters the bay at the Delft cell `rio_guapi_macacu`.
+- **Canal Imunana:** it branches southward from that canal to a lower channel that is also named
+  "Rio Macacu" (the old course). That lower channel enters the bay at the Delft cell
+  `rio_caceribu`.
+
+The system therefore contains a **bifurcation**. A single-direction D8 cannot represent it. The
+text above is kept unchanged for the record (append-only).
+
+# Run v2 (2026-12-01): P1–P4
+
+**Approval.** The user approved P1–P4 with "aprovado", answering "Aprova P1–P4? Para P2, prefere a
+divisão por área ou tudo numa célula só?". Recorded as P2 = split by area, the recommended option.
+
+**Inputs.** As in run v1, plus:
+- `configs/guanabara/burn_rivers_bc25.txt`: 15 BC25 names, 505 reaches, 9,616 cells, burn depth
+  5 m. Canal Imunana is **not** burned, so that no bifurcation is burned in.
+  - Added to the P3 examples, as the main stems of the same systems: Rio Guapi, Rio Guapiaçu and
+    Rio Inhomirim/Saracuruna.
+- `configs/guanabara/outlet_rivers_bc25.csv`: for each Delft outlet, its mouth group and its BC25
+  names.
+
+**Settings.**
+- P1: water-path search of 3,000 m inside the estuary mask, using a nearest-model-cell partition.
+- P2: within a group, a tributary gets the largest accumulation on its own BC25 lines; the main
+  stem gets the rest.
+- P4: checks with streams ≥ 1 km² and a 60 m buffer.
+
+**Reproducibility.** `tools/pilot/terrain_pilot.py ... terrain_pilot_v2 --snap-mode water
+--water-path-max 3000 --outlet-rivers configs/guanabara/outlet_rivers_bc25.csv --burn-lines
+ibge_bc25/rj_2018_edgv3.0/hid_trecho_drenagem_l.shp --burn-names
+configs/guanabara/burn_rivers_bc25.txt --burn-depth 5`. Runtime 1.7 min.
+
+| Check | v1 | v2 |
+|---|---|---|
+| Area draining to the estuary | 4,076.2 km² | 4,076.0 km² |
+| Area assigned to Delft outlets | 836.9 km² (20.5 %) | **3,863.2 km² (94.8 %)** |
+| Unassigned (coastal strips, rivers with no Delft cell) | 3,239.3 km² | 212.8 km² |
+| Grid edge / interior pits | 0.64 km² / 0 | 0.64 km² / 0 |
+| BC25 burned names within 60 m of a DEM stream | — | 96 % |
+| BC25 other named rivers within 60 m of a DEM stream | — | 59 % |
+
+The 59 % includes small named creeks whose upper reaches drain less than 1 km², so it is a weak
+check.
+
+| Delft outlet | Group area (km²) | Outlet area (km²) | Notes |
+|---|---|---|---|
+| canal_cunha | 71.1 | 71.1 | |
+| rio_iraja | 29.0 | 29.0 | mouth 1.3 km up its channel |
+| rio_sao_joao_meriti | 183.7 | 183.7 | Pavuna, Acari inside (consistent with BC25) |
+| rio_iguacu | 729.7 | 576.6 (79 %) | main stem |
+| rio_sarapui | 729.7 | 153.2 (21 %) | tributary: own area from Canal de Sarapuí |
+| rio_estrela | 350.0 | 350.0 | Saracuruna, Inhomirim inside |
+| rio_surui | 84.2 | 84.2 | |
+| rio_iriri | 20.1 | 20.1 | |
+| rio_rocandor + canal_de_mage | 2.7 | 0.1 + 2.6 | **wrong**: the Roncador/Santo Aleixo river is not reaching this group |
+| rio_guapi_macacu | 2,133.2 | 2,133.2 | **too large**: contains 39.5 km of BC25 "Rio Caceribu" |
+| rio_guarai | 4.3 | 4.3 | |
+| rio_caceribu | 242.4 | 242.4 | **contains the Guaxindiba and Alcântara rivers** (BC25) |
+| rio_guaxindiba | 12.8 | 12.8 | **too small**: its own river is in rio_caceribu |
+
+## Remaining problems (figure `docs/audit/figures/phase2_pilot_v2_northeast.png`)
+1. **Caceribu.** BC25 names the Caceribu only up to about 3 km upstream of the Rio Guapi/Canal
+   Imunana junction; the lower connection is unnamed. With the Macacu and Guapi burned, the
+   Caceribu follows them to the Guapimirim mouth. Whether the Caceribu should reach the bay
+   through the old lower Macacu channel (Delft `rio_caceribu`) is a topology question. It can be
+   settled by tracing the BC25 network (unnamed reaches), or by the user's knowledge of the
+   system.
+   - The Delft project tables give Guapi-Macacu 46.9 m³/s and Caceribu 33.9 m³/s. That ratio
+     suggests the Caceribu mouth drains much more than 242 km². These flows are not observations.
+2. **Guaxindiba and Alcântara.** In the flat mangrove area the DEM sends them to the head of the
+   old Macacu channel instead of their own mouth.
+3. **Roncador/Santo Aleixo and Canal de Magé.** Their rivers do not reach their Delft cells.
+4. **Shared flows.** P2 split worked for Iguaçu/Sarapuí. For Roncador/Magé it is meaningless until
+   problem 3 is fixed.
+
+## Proposals for run v3 (need approval)
+- **P5.** Also burn the BC25 river of every Delft outlet listed in `outlet_rivers_bc25.csv` (adds
+  Guaxindiba, Santo Aleixo ou Roncador, Canal de Magé, Suruí, Iriri, Guaraí, Irajá, Canal do Cunha).
+- **P6.** Connect the Caceribu to the old lower Macacu channel by burning the BC25 reaches between
+  them, traced on the BC25 network.
+  - This needs a decision on whether that is the right topology. The alternative is to keep the
+    DEM/BC25 route to the Guapimirim.
+- **P7.** Burn-depth sensitivity (2, 5, 10 m) on the final configuration.
