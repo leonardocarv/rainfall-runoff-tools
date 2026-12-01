@@ -12,3 +12,6 @@ references/library/*
 __pycache__/
 .pytest_cache/
 .claude/settings.local.json
+
+# bootstrap archive (D010): kept locally, not versioned
+docs/rainfall-runoff-toolkit-claude.zip

@@ -1,10 +1,16 @@
 # Decision log
-No approvals yet. Requirements are not approval of proposed implementation details.
+Approved so far: D006, D009, D010, D011 (2026-11-30). Requirements are not approval of proposed implementation details.
 | ID | Topic | Status | Evidence / alternatives | Approval |
 |---|---|---|---|---|
-| D001 | Native DEM and conditioning | proposed | Audit <=15 m products and coastal drainage | pending |
-| D002 | Model structure and timestep | proposed | Literature matrix and pilot data | pending |
-| D003 | Forcing and bias correction | proposed | Product metadata and gauge validation | pending |
-| D004 | Calibration and regionalization | proposed | Gauge coverage and holdout design | pending |
-| D005 | Export interfaces | proposed | Target model versions and sample inputs | pending |
+| D001 | Terrain source and conditioning | proposed (threshold superseded by D011) | docs/decisions/2026-11-30_D001_terrain-source.md | pending |
+| D002 | Model structure and timestep | proposed | docs/decisions/2026-11-30_D002_model-structure.md | pending |
+| D003 | Forcing products, PET and bias correction | proposed | docs/decisions/2026-11-30_D003_forcing.md | pending |
+| D004 | Calibration and ungauged strategy | proposed | docs/decisions/2026-11-30_D004_calibration-regionalisation.md | pending |
+| D005 | Export interfaces | proposed | docs/decisions/2026-11-30_D005_export.md | pending |
+| D006 | Software environment | approved | docs/decisions/2026-11-30_D006_environment.md ; conda-forge, Python 3.12, lock file | user 2026-11-30: "Pode avançar…" |
+| D007 | Pilot projected CRS | proposed | docs/decisions/2026-11-30_D007_projected-crs.md | pending |
+| D008 | Supplementary literature | proposed | docs/decisions/2026-11-30_D008_supplementary-literature.md | pending |
+| D009 | Data access and storage budget | approved | docs/decisions/2026-11-30_D009_data-access-storage.md ; raw ≤15 GB, processed ≤15 GB, cache ≤10 GB, ceiling 40 GB | user 2026-11-30: "Aprovado" |
+| D010 | Repository housekeeping / first commit | approved | docs/decisions/2026-11-30_D010_repo-housekeeping.md ; branch phase0-audit, user commit pattern, zip ignored | user 2026-11-30: "Pode deixar em uma branch separada…" |
+| D011 | Terrain native-resolution threshold ≤30 m | approved | docs/decisions/2026-11-30_D011_terrain-resolution-threshold.md ; supersedes ≤15 m | user 2026-11-30: "Vamos relaxar o D001, use até 30m" |
 For each decision create a dated record under `docs/decisions/` with context, alternatives, citations, tradeoffs, affected files, rollback, explicit user approval quote/date and status. Never overwrite history; supersede by new record.
