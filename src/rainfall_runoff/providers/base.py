@@ -37,5 +37,4 @@ class ProductDescription:
 
 @runtime_checkable
 class ForcingProvider(Protocol):
-    def describe(self) -> ProductDescription:
-        ...
+    def describe(self) -> ProductDescription: ...

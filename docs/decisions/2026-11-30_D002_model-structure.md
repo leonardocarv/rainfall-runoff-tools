@@ -22,3 +22,17 @@ pending — approval cannot be inferred from silence.
 User, in the Claude Code session: "1. Pode seguir com essa resolução, e. Pode avançar, 3.Iguais ao do modelo delft, por enquanto, 4. Não consigo passar as credencias da Ana agora. A configuração do delft você consegue nos diversos modelos que rodei".
 
 Item 3 asked for the same choices as the Delft model. The Delft model has **no counterpart** for this decision: it uses observed or constant river flows and runs no rainfall–runoff model. The decision therefore stays **proposed**. The Delft constant inflows (14 rivers, total 150.82 m³/s, from the project tables, D058) are a ready-made benchmark (M0) for comparison.
+
+## Addendum 2026-12-01: GR4H approved
+Recommendation put to the user:
+- GR4H as core (continuous, hourly, 4 parameters, suited to ungauged transfer);
+- an HBV-type model as structural comparison;
+- an impervious-area component;
+- an uncalibrated illustrative run with literature parameter ranges and an uncertainty band.
+
+User: "aprovado GR4H, use Penman-Monteith calculada com variáveis do ERA5, aprovo ERA5 e ponderação dos dados".
+
+Recorded as **approved: GR4H as the core model structure (hourly)**.
+- Not explicitly approved, so still pending: the HBV-type comparison and the impervious-area component.
+- Equations: GR4J (Perrin et al. 2003) with the hourly adaptation of the GR4H reference implementation (airGR). These are supplementary sources, not in the user's library; they are used under this approval and are listed for D008 verification.
+- Parameters: not calibrated (no observed discharge). Any result is labelled illustrative.

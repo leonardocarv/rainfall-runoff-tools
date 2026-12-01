@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
 import zipfile
 from collections import deque
@@ -1181,6 +1182,174 @@ def fig_roncador(ctx: Ctx, out: Path) -> None:
     save(fig, out, "fig14_roncador.png")
 
 
+# ------------------------------------------------------------------ discharge (illustrative)
+DISCHARGE_RUN = os.environ.get("RRT_DISCHARGE_RUN", "discharge_pilot_v1")
+
+
+def _dq() -> tuple[np.ndarray, dict[str, np.ndarray], dict[str, Any], np.ndarray, dict[str, Any]]:
+    run = ROOT / "runs" / DISCHARGE_RUN
+    with open(run / "discharge_hourly_m3s.csv", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    head = rows[0]
+    t = np.array([r[0][:13] for r in rows[1:]], dtype="datetime64[h]")
+    data = np.array([[float(x) for x in r[1:]] for r in rows[1:]])
+    cols = {h: data[:, i] for i, h in enumerate(head[1:])}
+    summ = json.loads((run / "summary.json").read_text("utf-8"))
+    with open(run / "catchment_forcing_hourly_mm.csv", encoding="utf-8") as fh:
+        frows = list(csv.reader(fh))
+    ft = np.array([r[0][:13] for r in frows[1:]], dtype="datetime64[h]")
+    fdat = np.array([[float(x) for x in r[1:]] for r in frows[1:]])
+    fcols = {h: fdat[:, i] for i, h in enumerate(frows[0][1:])}
+    return t, cols, summ, ft, fcols
+
+
+def _delft_q(ctx: Ctx) -> dict[str, float]:
+    return {o["outlet_id"]: float(o["delft3d_constant_q_m3s"]) for o in ctx.outlets}
+
+
+def _daily(t: np.ndarray, v: np.ndarray, how: str = "mean") -> tuple[np.ndarray, np.ndarray]:
+    # hourly interval ends -> calendar day of the interval start
+    d = (t - np.timedelta64(1, "h")).astype("datetime64[D]")
+    days = np.unique(d)
+    f = np.mean if how == "mean" else np.sum
+    return days, np.array([f(v[d == x]) for x in days])
+
+
+def fig_dq_forcing(ctx: Ctx, out: Path) -> None:
+    _, _, summ, ft, fc = _dq()
+    area = np.array([summ["outlets"][k]["area_km2"] for k in ctx.ids])
+    wts = area / area.sum()
+    P = sum(fc[f"{k}_P"] * w for k, w in zip(ctx.ids, wts, strict=True))
+    E = sum(fc[f"{k}_ET0"] * w for k, w in zip(ctx.ids, wts, strict=True))
+    m = (ft - np.timedelta64(1, "h")).astype("datetime64[M]")
+    months = np.unique(m)
+    pm = np.array([P[m == x].sum() for x in months])
+    em = np.array([E[m == x].sum() for x in months])
+    fig, ax = plt.subplots(figsize=(7.0, 2.4))
+    x = np.arange(months.size)
+    ax.bar(x - 0.2, pm, 0.38, color=SLOT[0], label="P", lw=0)
+    ax.bar(x + 0.2, em, 0.38, color=SLOT[1], label="ET$_0$", lw=0)
+    wu = np.datetime64(summ["params"]["warmup_end"][:7], "M")
+    nwu = int((months < wu).sum())
+    ax.axvspan(-0.6, nwu - 0.5, color="#f0f0f0", zorder=0, lw=0)
+    ax.set_xticks(x, [str(mm)[2:4] + "/" + str(mm)[5:7] for mm in months], fontsize=6.5)
+    ax.set_xlim(-0.6, months.size - 0.4)
+    ax.set_ylabel("mm month$^{-1}$")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color=GRID, lw=0.5)
+    ax.set_axisbelow(True)
+    ax.legend(loc="upper right", ncol=2, fontsize=7)
+    ax.tick_params(length=2, labelsize=7)
+    save(fig, out, "fig15_forcing_monthly.pdf")
+
+
+MAIN_OUT = [
+    "rio_guapi_macacu",
+    "rio_caceribu",
+    "rio_iguacu",
+    "rio_estrela",
+    "rio_sao_joao_meriti",
+    "rio_sarapui",
+]
+
+
+def fig_dq_hydrographs(ctx: Ctx, out: Path) -> None:
+    t, c, _, ft, fc = _dq()
+    dq = _delft_q(ctx)
+    fig, axs = plt.subplots(
+        len(MAIN_OUT), 1, figsize=(7.0, 7.4), sharex=True, gridspec_kw=dict(hspace=0.12)
+    )
+    for ax, k in zip(axs, MAIN_OUT, strict=True):
+        col = COLOR[k]
+        d, lo = _daily(t, c[f"{k}_p10"])
+        _, me = _daily(t, c[f"{k}_p50"])
+        _, hi = _daily(t, c[f"{k}_p90"])
+        ax.fill_between(d, lo, hi, color=col, alpha=0.25, lw=0, step="mid")
+        ax.plot(d, me, color=col, lw=1.2, drawstyle="steps-mid")
+        ax.axhline(dq[k], color=INK2, lw=0.8, ls=(0, (3, 2)))
+        dd, pp = _daily(ft, fc[f"{k}_P"], "sum")
+        sel = dd >= d[0]
+        ax2 = ax.inset_axes([0, 0.72, 1, 0.28], sharex=ax)
+        ax2.bar(dd[sel], pp[sel], width=0.8, color=SEQ_BLUE[2], lw=0)
+        ax2.invert_yaxis()
+        ax2.axis("off")
+        ax.set_ylim(0, max(hi.max(), dq[k]) * 1.45)
+        ax.text(
+            0.005,
+            0.62,
+            f"{ctx.num[k]}  {k_name(k)}",
+            transform=ax.transAxes,
+            fontsize=7,
+            color=INK,
+            va="top",
+        )
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(labelsize=6.5, length=2)
+        ax.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+    import matplotlib.dates as mdates
+
+    axs[-1].xaxis.set_major_locator(mdates.MonthLocator())
+    axs[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    save(fig, out, "fig16_hydrographs.pdf")
+
+
+def k_name(k: str) -> str:
+    return NAMES[k]
+
+
+def fig_dq_total(ctx: Ctx, out: Path) -> None:
+    t, c, _, _, _ = _dq()
+    dq = _delft_q(ctx)
+    d, lo = _daily(t, c["bay_total_p10"])
+    _, me = _daily(t, c["bay_total_p50"])
+    _, hi = _daily(t, c["bay_total_p90"])
+    fig, ax = plt.subplots(figsize=(7.0, 2.4))
+    ax.fill_between(d, lo, hi, color=SLOT[0], alpha=0.2, lw=0, step="mid")
+    ax.plot(d, me, color=SLOT[0], lw=1.4, drawstyle="steps-mid")
+    ax.axhline(sum(dq.values()), color=INK2, lw=0.8, ls=(0, (3, 2)))
+    ax.set_ylabel("m$^3$ s$^{-1}$")
+    ax.set_ylim(0, None)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color=GRID, lw=0.5)
+    ax.set_axisbelow(True)
+    ax.tick_params(labelsize=7, length=2)
+    import matplotlib.dates as mdates
+
+    ax.xaxis.set_major_locator(mdates.MonthLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    save(fig, out, "fig17_bay_total.pdf")
+
+
+def fig_dq_means(ctx: Ctx, out: Path) -> None:
+    _, _, summ, _, _ = _dq()
+    dq = _delft_q(ctx)
+    order = sorted(ctx.ids, key=lambda k: -summ["outlets"][k]["Q_mean_m3s"]["p50"])
+    fig, ax = plt.subplots(figsize=(5.6, 3.6))
+    y = np.arange(len(order))[::-1]
+    for yi, k in zip(y, order, strict=True):
+        q = summ["outlets"][k]["Q_mean_m3s"]
+        ax.plot(
+            [q["p10"], q["p90"]],
+            [yi, yi],
+            color=COLOR.get(k, NEUTRAL),
+            lw=3.2,
+            solid_capstyle="round",
+            alpha=0.45,
+        )
+        ax.scatter(q["p50"], yi, s=30, color=COLOR.get(k, "#8a8a8a"), ec="white", lw=0.8, zorder=3)
+        ax.scatter(dq[k], yi, s=26, marker="|", color=INK, lw=1.4, zorder=4)
+    ax.set_xscale("log")
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.set_yticks(y, [f"{NAMES[k]}  {ctx.num[k]}" for k in order], fontsize=7)
+    ax.set_xlabel("m$^3$ s$^{-1}$", fontsize=7.5)
+    ax.grid(axis="x", color=GRID, lw=0.5)
+    ax.set_axisbelow(True)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.tick_params(axis="x", labelsize=7, length=2)
+    save(fig, out, "fig18_mean_discharge.pdf")
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -1202,6 +1371,10 @@ def main() -> int:
         fig_areas,
         fig_sensitivity,
         fig_roncador,
+        fig_dq_forcing,
+        fig_dq_hydrographs,
+        fig_dq_total,
+        fig_dq_means,
     ]
     for f in figs:
         if not only or f.__name__ in only:

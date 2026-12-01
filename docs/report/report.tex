@@ -52,6 +52,7 @@
 \fancyhead[R]{\sffamily\footnotesize\color{ink2}Working report · not validated}
 \fancyfoot[C]{\sffamily\footnotesize\color{ink2}\thepage}
 
+\IfFileExists{tables/dq_macros.tex}{\input{tables/dq_macros.tex}}{}
 \makeatletter\newcommand{\inputtab}[1]{\@@input #1 }\makeatother
 \newcommand{\code}[1]{\texttt{\small\hyphenchar\font=`\- #1}}
 \newcommand{\km}[1]{\SI{#1}{\kilo\metre\squared}}
@@ -66,11 +67,11 @@
 % ------------------------------------------------------------------ title
 \begin{titlepage}
 \vspace*{2.2cm}
-{\sffamily\color{blue1}\large\bfseries Technical report · Phases 0–2\par}
+{\sffamily\color{blue1}\large\bfseries Technical report · Phases 0–3 (pilot)\par}
 \vspace{0.6cm}
 {\sffamily\bfseries\fontsize{23}{28}\selectfont\color{ink}
 Freshwater discharge into Guanabara Bay:\\[2pt]
-data, terrain conditioning and\\[2pt] catchment delineation\par}
+data, terrain, catchments and\\[2pt] first illustrative discharge\par}
 \vspace{0.6cm}
 {\large\color{ink2} A portable rainfall–runoff toolkit for estuarine forcing — first case study\par}
 \vspace{1.4cm}
@@ -116,6 +117,10 @@ river topology.
 \item \textbf{Sensitivity to burn depth (2–10\,m):} only the upper Roncador responds; all other
 outlets change by $\le 0.3\,\%$. Below \SI{10}{m}, the Roncador leaves its channel through an
 intermittent link to the Suruí.
+\item \textbf{Illustrative discharge.} The approved chain (GR4H, FAO-56 Penman–Monteith from
+ERA5, area-weighted forcing) runs end to end. Its uncalibrated ensemble gives a median total mean
+inflow of \dqTotP\,m$^3$\,s$^{-1}$ (10–90\,\%: \dqTotLo–\dqTotHi) for \dqWarmEnd{} to
+\dqEnd{} (Section~\ref{sec:discharge}).
 \item \textbf{Not validated.} No independent catchment areas or discharges have been compared yet.
 The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await approval.
 \end{itemize}
@@ -733,7 +738,186 @@ Fig.~\ref{fig:final}.}
 \label{fig:ron}
 \end{figure}
 
+
 % ------------------------------------------------------------------ 7
+\section{Illustrative discharge (uncalibrated)}
+\label{sec:discharge}
+
+\begin{keybox}{Status of this section}
+The model structure (GR4H, D002), the evapotranspiration method (FAO-56 Penman–Monteith from
+ERA5) and the basin weighting are approved. The GR4H parameters are \textbf{not calibrated}: no
+observed discharge is available, so they come from trial ranges. The hydrographs below show the
+order of magnitude and timing that the approved chain produces with ERA5 forcing. They are not
+estimates of the real discharge, and nothing in this section is validated.
+\end{keybox}
+
+\subsection{Model and forcing}
+\paragraph{GR4H.} The model has four parameters:
+\begin{itemize}[leftmargin=1.2em]
+\item $X_1$: production store capacity (mm);
+\item $X_2$: groundwater exchange (mm\,h$^{-1}$);
+\item $X_3$: routing store capacity (mm);
+\item $X_4$: unit-hydrograph time base (h).
+\end{itemize}
+The equations follow GR4J with the hourly adaptation of the GR4H reference implementation. They
+were checked line by line against the airGR source (\code{frun\_GR4H.f90}) and implemented
+independently, not copied.
+
+For each hour, interception gives net rainfall $P_n=\max(P-E,0)$ and net demand
+$E_n=\max(E-P,0)$. With production store level $S$, the fluxes are:
+\begin{align}
+P_s &= \frac{X_1\,(1-(S/X_1)^2)\tanh(P_n/X_1)}{1+(S/X_1)\tanh(P_n/X_1)}, &
+E_s &= \frac{S\,(2-S/X_1)\tanh(E_n/X_1)}{1+(1-S/X_1)\tanh(E_n/X_1)},\\
+\mathit{Perc} &= S\left[1-\left(1+\left(\tfrac{S}{\frac{21}{4}X_1}\right)^{4}\right)^{-1/4}\right], &
+F &= X_2\,(R/X_3)^{7/2},\\
+Q_r &= R\left[1-\left(1+(R/X_3)^4\right)^{-1/4}\right], &
+Q &= Q_r + \max(Q_1+F,0).
+\end{align}
+The effective rainfall $P_n-P_s+\mathit{Perc}$ is routed through two unit hydrographs:
+\begin{itemize}[leftmargin=1.2em]
+\item 90\,\% through one with base $X_4$, which then feeds the routing store $R$;
+\item 10\,\% through one with base $2X_4$, which forms the direct flow $Q_1$.
+\end{itemize}
+Both use S-curves with exponent $5/4$.
+
+Three properties are enforced:
+\begin{itemize}[leftmargin=1.2em]
+\item mass balance closes to \dqMassBal\,mm over the run;
+\item missing forcing is rejected, never filled;
+\item unit tests cover the unit-hydrograph sums, recessions and mass balance.
+\end{itemize}
+
+\paragraph{Forcing.} ERA5 hourly fields were retrieved for 13 months:
+\begin{itemize}[leftmargin=1.2em]
+\item precipitation;
+\item 2\,m temperature and dew point;
+\item 10\,m wind (two components);
+\item downward short- and long-wave radiation;
+\item surface pressure.
+\end{itemize}
+Accumulated fields pass through the same de-accumulation rule as before. Instantaneous fields are
+averaged over the two ends of each hourly window.
+
+\paragraph{Reference evapotranspiration.} Hourly FAO-56 Penman–Monteith (Eq.~53 of FAO-56; the
+implementation reproduces the FAO worked example, 0.63\,mm\,h$^{-1}$):
+\begin{equation}
+ET_0=\frac{0.408\,\Delta\,(R_n-G)+\gamma\,\frac{37}{T+273}\,u_2\,(e^\circ(T)-e_a)}
+{\Delta+\gamma\,(1+0.34\,u_2)}.
+\end{equation}
+The inputs are built from ERA5 as follows:
+\begin{itemize}[leftmargin=1.2em]
+\item net radiation: $R_n = 0.77\,\mathit{SSRD} + \mathit{STRD} - 0.98\,\sigma T^4$;
+\item soil heat flux: $G=0.1R_n$ by day and $0.5R_n$ at night;
+\item wind: $u_2$ from $u_{10}$ by the FAO log profile.
+\end{itemize}
+Negative night-time values (dew) are set to zero for GR4H: \dqNegEt{} catchment-hours, \dqNegEtMm\,mm
+in total over all catchments.
+
+\paragraph{Basin weighting.} Each catchment value is the area-weighted mean of the ERA5 cells. A
+cell's weight is the share of the catchment's \SI{30}{m} cells that fall inside it.
+
+\paragraph{Catchments and parameters.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Catchments:} run v3 with the \SI{10}{m} burn (pending approval). Shared mouths are
+split spatially at the tributary's own outlet.
+\item \textbf{Ensemble:} \dqMembers{} parameter sets drawn by Latin hypercube:
+  \begin{itemize}
+  \item $X_1$ in 100–1200\,mm (log-uniform);
+  \item $X_3$ in 20–300\,mm (log-uniform);
+  \item $X_4$ in 26–70\,h;
+  \item $X_2=0$ (closed catchments).
+  \end{itemize}
+These are the GR4J ranges commonly quoted from Perrin et al.\ (2003), converted to hours. They are
+supplementary literature still to be verified (D008), and they come from temperate catchments.
+\item \textbf{Coherent totals:} each ensemble member applies the same parameter set to every
+catchment, so the bay totals are internally consistent.
+\item \textbf{Period:} \dqStart{} to \dqEnd{}. Results before \dqWarmEnd{} are a warm-up and
+are excluded from all statistics.
+\end{itemize}
+
+\subsection{Results}
+Figure~\ref{fig:dqforc} shows the catchment-weighted monthly rainfall and reference
+evapotranspiration. Figure~\ref{fig:dqhyd} shows daily mean discharge for the six largest
+catchments.
+
+For the analysis period, the ensemble median of the total mean inflow to the bay is
+\textbf{\dqTotP\,m$^3$\,s$^{-1}$}, with a 10–90\,\% band of \dqTotLo–\dqTotHi\,m$^3$\,s$^{-1}$
+(Fig.~\ref{fig:dqtot}, Table~\ref{tab:dq}). The median runoff ratio per catchment lies between
+\dqRrMin{} and \dqRrMax.
+
+The constant inflows of the Delft3D-4 project (\dqDelft\,m$^3$\,s$^{-1}$ in total) appear in the
+figures only as a reference line. They are model inputs, not observations, so the difference is
+not an error estimate.
+
+Two features of the comparison point to items to check, not to conclusions:
+\begin{itemize}[leftmargin=1.2em]
+\item the Iguaçu, where the Delft constant ($3.6$) is far below its share of area;
+\item the small coastal outlets (Guaraí, Iriri, Canal de Magé), where the Delft constants are
+larger than the delineated catchments can produce.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig15_forcing_monthly.pdf}
+\caption{Monthly rainfall (P) and FAO-56 reference evapotranspiration (ET$_0$) from ERA5,
+area-weighted over the 14 catchments. Grey: warm-up period.}
+\label{fig:dqforc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig16_hydrographs.pdf}
+\caption{Illustrative daily mean discharge, uncalibrated GR4H, for the six largest catchments:
+ensemble median (line) and 10–90\,\% band. Bars at the top: daily catchment rainfall (inverted).
+Dashed: Delft3D-4 constant inflow (model input, for reference only).}
+\label{fig:dqhyd}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig17_bay_total.pdf}
+\caption{Illustrative total freshwater inflow from the 14 Delft3D-4 boundaries (daily mean):
+ensemble median and 10–90\,\% band. Dashed: sum of the Delft3D-4 constant inflows.}
+\label{fig:dqtot}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/fig18_mean_discharge.pdf}
+\caption{Mean discharge per outlet over the analysis period (log scale): ensemble median (dot)
+and 10–90\,\% range (bar). Black tick: Delft3D-4 constant inflow (reference only).}
+\label{fig:dqmean}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Water balance and mean discharge per outlet over the analysis period (\dqDays{} days,
+after warm-up). P, ET$_0$ and actual evaporation (AE, ensemble median) in mm; $C$ is the median
+runoff ratio; Q in m$^3$\,s$^{-1}$; Delft: constant inflow of the hydrodynamic model (not an
+observation).}
+\label{tab:dq}
+\begin{tabular}{@{}rlrrrrrrrrr@{}}
+\toprule
+\# & River & Area (km²) & P & ET$_0$ & AE & $C$ & Q$_{10}$ & Q$_{50}$ & Q$_{90}$ & Delft\\
+\midrule
+\inputtab{tables/tab_discharge.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What these numbers can and cannot support.} They show that the chain runs end to
+end: forcing, evapotranspiration, weighting, model and export-ready series. They also give the
+order of magnitude and seasonality implied by ERA5 rainfall with plausible parameters.
+
+They cannot support absolute values for three reasons:
+\begin{itemize}[leftmargin=1.2em]
+\item the parameter ranges are generic and wide;
+\item ERA5 at \ang{0.25} smooths convective rainfall over small urban catchments;
+\item no impervious-area component is included yet.
+\end{itemize}
+Calibration or regionalisation (D004) against observed discharge is required before any use.
+
+% ------------------------------------------------------------------ 8
 \section{Limitations and open issues}
 \begin{itemize}[leftmargin=1.2em]
 \item \textbf{Validation.} No independent catchment areas or discharges have been compared yet.
@@ -759,7 +943,9 @@ been checked.
 catalogued (D008); this report therefore cites tools and datasets, not papers.
 \item \textbf{Tooling.} WhiteboxTools 2.4.0 \code{FillDepressions} occasionally panicked and
 succeeded unchanged on rerun. The pilot retries once and logs each retry.
-\item \textbf{Forcing.} The ERA5 series is a box mean, not a basin-weighted average. PET and basin
+\item \textbf{Forcing.} ERA5 at \ang{0.25} (about 31\,km) is coarse for the small urban catchments
+and smooths convective rainfall. Bias correction is not applied (D003). The ERA5 box mean in
+Fig.~\ref{fig:era5} is not the basin-weighted forcing; that is used in Section~\ref{sec:discharge}.
 weighting are not yet decided.
 \end{itemize}
 
@@ -773,10 +959,14 @@ weighting are not yet decided.
   \item add it to the nearest boundary;
   \item add new discharge points to the hydrodynamic model.
   \end{itemize}
-\item Phase~3, forcing: aggregate ERA5 (hindcast) and GFS (forecast) to the catchments with
-fractional cell weights (method to be proposed), and choose a PET method.
-\item Rainfall–runoff model structure and time step (D002), and calibration and regionalisation for
-ungauged catchments (D004).
+\item Hourly forcing aggregation, PET and the GR4H structure are approved and implemented. Still
+pending:
+  \begin{itemize}
+  \item the HBV-type structural comparison;
+  \item the impervious-area component;
+  \item calibration and regionalisation for ungauged catchments (D004);
+  \item verification of the supplementary references (D008).
+  \end{itemize}
 \item Find observed discharge for independent validation (ANA, INEA, literature).
 \item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
 operational repository.
@@ -800,6 +990,14 @@ python tools/pilot/terrain_pilot.py configs/guanabara.example.yaml \
   --outlet-rivers configs/guanabara/outlet_rivers_bc25.csv \
   --burn-lines ibge_bc25/rj_2018_edgv3.0/hid_trecho_drenagem_l.shp \
   --burn-names configs/guanabara/burn_rivers_bc25_v3.txt --burn-depth 10
+
+# ERA5 hourly forcing (13 monthly requests) and illustrative discharge
+python tools/audit/era5_fetch_month.py data/raw/era5/hourly_8var 2023 1 \
+  -22.0 -44.0 -23.25 -42.5 total_precipitation 2m_temperature \
+  2m_dewpoint_temperature 10m_u_component_of_wind 10m_v_component_of_wind \
+  surface_solar_radiation_downwards surface_thermal_radiation_downwards \
+  surface_pressure            # repeat for 2023-02 ... 2024-01
+python tools/pilot/discharge_pilot.py terrain_pilot_v3_b10 discharge_pilot_v1
 
 # figures, tables, PDF
 python tools/report/make_figures.py docs/report/figures

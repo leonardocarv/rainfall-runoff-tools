@@ -49,6 +49,57 @@ def f1(v: float) -> str:
     return f"{v:,.1f}".replace(",", r"\,")
 
 
+def discharge_tables(out: Path, inv: list[dict[str, str]]) -> None:
+    import os
+
+    run = ROOT / "runs" / os.environ.get("RRT_DISCHARGE_RUN", "discharge_pilot_v1")
+    if not (run / "summary.json").exists():
+        print("no discharge run; skipping discharge tables")
+        return
+    s = json.loads((run / "summary.json").read_text("utf-8"))
+    rows = []
+    for i, r in enumerate(inv, start=1):
+        k = r["outlet_id"]
+        o = s["outlets"][k]
+        q = o["Q_mean_m3s"]
+        rows.append(
+            f"{i} & {NAMES[k]} & {f1(o['area_km2'])} & {o['P_mm']:.0f} & {o['ET0_mm']:.0f} & "
+            f"{o['AE_mm_p50']:.0f} & {o['runoff_ratio_p50']:.2f} & {q['p10']:.1f} & "
+            f"\\textbf{{{q['p50']:.1f}}} & {q['p90']:.1f} & "
+            f"{float(r['delft3d_constant_q_m3s']):.1f} \\\\"
+        )
+    tot = s["bay_total_mean_m3s"]
+    dsum = sum(float(r["delft3d_constant_q_m3s"]) for r in inv)
+    rows.append(r"\midrule")
+    rows.append(
+        f"& Sum of the 14 outlets & & & & & & {tot['p10']:.0f} & \\textbf{{{tot['p50']:.0f}}} & "
+        f"{tot['p90']:.0f} & {dsum:.1f} \\\\"
+    )
+    (out / "tab_discharge.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    per = s["period"]
+    ratios = [s["outlets"][k]["runoff_ratio_p50"] for k in s["outlets"]]
+    mac = {
+        "dqStart": per["start_interval_end"][:10],
+        "dqWarmEnd": per["warmup_end"][:10],
+        "dqEnd": per["end_interval_end"][:10],
+        "dqDays": f"{per['analysis_hours'] / 24:.0f}",
+        "dqMembers": str(s["params"]["members"]),
+        "dqTotP": f"{tot['p50']:.0f}",
+        "dqTotLo": f"{tot['p10']:.0f}",
+        "dqTotHi": f"{tot['p90']:.0f}",
+        "dqDelft": f"{dsum:.1f}",
+        "dqRrMin": f"{min(ratios):.2f}",
+        "dqRrMax": f"{max(ratios):.2f}",
+        "dqMassBal": f"{s['mass_balance_abs_max_mm']:.1e}",
+        "dqNegEt": str(s["et0_negative_hours_set_to_zero"]),
+        "dqNegEtMm": f"{s['et0_negative_total_mm']:.1f}",
+        "dqTinyP": str(s["precip_tiny_negatives_set_to_zero"]),
+    }
+    (out / "dq_macros.tex").write_text(
+        "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
+    )
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -130,6 +181,7 @@ def main() -> int:
             f"{(f'{100 * other:.0f}' if other is not None else '--')} \\\\"
         )
     (out / "tab_runs.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    discharge_tables(out, inv)
     print("tables written to", out)
     return 0
 

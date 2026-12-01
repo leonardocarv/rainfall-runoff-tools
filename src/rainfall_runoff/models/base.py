@@ -145,8 +145,7 @@ class RainfallRunoffModel(Protocol):
         """
         ...
 
-    def total_storage(self, state: dict[str, float]) -> float:
-        ...
+    def total_storage(self, state: dict[str, float]) -> float: ...
 
     def describe(self) -> dict[str, Any]:
         """Equations, citations, parameter bounds and state update order."""
