@@ -1413,6 +1413,76 @@ def fig_dq_hourly_event(ctx: Ctx, out: Path) -> None:
     )
 
 
+GAUGE_RUN = os.environ.get("RRT_GAUGE_RUN", "gauge_59240000_2018")
+
+
+def fig_gauge(ctx: Ctx, out: Path) -> None:
+    """Uncalibrated ensemble vs observed daily discharge at one gauge (D014)."""
+    import matplotlib.dates as mdates
+
+    run = ROOT / "runs" / GAUGE_RUN
+    if not (run / "daily_comparison.csv").exists():
+        print("skip fig20 (no gauge run)")
+        return
+    with open(run / "daily_comparison.csv", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))[1:]
+    d = np.array([r[0] for r in rows], dtype="datetime64[D]")
+    obs, lo, me, hi, p = (np.array([float(r[i]) for r in rows]) for i in range(1, 6))
+    sim = np.load(run / "daily_sim_members.npy")
+    col = COLOR.get("rio_guapi_macacu", SLOT[0])
+
+    fig = plt.figure(figsize=(7.0, 5.4))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.35, 1], hspace=0.32, wspace=0.25)
+    ax = fig.add_subplot(gs[0, :])
+    ax.fill_between(d, lo, hi, color=col, alpha=0.25, lw=0, step="mid", label="ensemble 10–90 %")
+    ax.plot(d, me, color=col, lw=1.0, drawstyle="steps-mid", label="ensemble median")
+    ax.plot(d, obs, color=INK, lw=0.9, drawstyle="steps-mid", label="observed (ANA)")
+    ax.set_yscale("log")
+    ax.set_ylim(0.5, 400)
+    ax.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+    ax2 = ax.inset_axes([0, 0.80, 1, 0.20], sharex=ax)
+    ax2.bar(d, p, width=0.9, color=SEQ_BLUE[2], lw=0)
+    ax2.invert_yaxis()
+    ax2.axis("off")
+    ax.xaxis.set_major_locator(mdates.MonthLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+    ax.set_xlim(d[0], d[-1])
+    ax.legend(loc="lower left", fontsize=6.5, ncol=3, frameon=False)
+    panel(ax, "a")
+
+    axm = fig.add_subplot(gs[1, 0])
+    mon = d.astype("datetime64[M]")
+    months = np.unique(mon)
+    mo = np.array([obs[mon == m].mean() for m in months])
+    ms = np.array([sim[mon == m].mean(axis=0) for m in months])  # (12, M)
+    x = np.arange(months.size)
+    q10, q50, q90 = np.percentile(ms, [10, 50, 90], axis=1)
+    axm.bar(x, q90 - q10, bottom=q10, width=0.6, color=col, alpha=0.3, lw=0)
+    axm.scatter(x, q50, marker="_", s=60, color=col, lw=1.5, zorder=3)
+    axm.scatter(x, mo, s=14, color=INK, zorder=4)
+    axm.set_xticks(x, [str(m)[5:7] for m in months], fontsize=6.5)
+    axm.set_ylabel("monthly mean, m$^3$ s$^{-1}$", fontsize=7)
+    panel(axm, "b")
+
+    axf = fig.add_subplot(gs[1, 1])
+    ex = (np.arange(1, obs.size + 1) - 0.44) / (obs.size + 0.12) * 100  # Gringorten
+    sims = -np.sort(-sim, axis=0)
+    f10, f50, f90 = np.percentile(sims, [10, 50, 90], axis=1)
+    axf.fill_between(ex, f10, f90, color=col, alpha=0.25, lw=0)
+    axf.plot(ex, f50, color=col, lw=1.0)
+    axf.plot(ex, -np.sort(-obs), color=INK, lw=1.0)
+    axf.set_yscale("log")
+    axf.set_xlabel("exceedance, %", fontsize=7)
+    axf.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+    panel(axf, "c")
+    for a in (ax, axm, axf):
+        a.spines[["top", "right"]].set_visible(False)
+        a.tick_params(labelsize=6.5, length=2)
+        a.grid(axis="y", color=GRID, lw=0.4)
+        a.set_axisbelow(True)
+    save(fig, out, "fig20_gauge_parque_ribeira.pdf")
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -1439,6 +1509,7 @@ def main() -> int:
         fig_dq_total,
         fig_dq_means,
         fig_dq_hourly_event,
+        fig_gauge,
     ]
     for f in figs:
         if not only or f.__name__ in only:

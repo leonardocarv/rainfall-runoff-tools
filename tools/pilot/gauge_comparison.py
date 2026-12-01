@@ -253,6 +253,16 @@ def main(argv: list[str] | None = None) -> int:
             "bias_pct": float(100 * (med.mean() / obs.mean() - 1)),
         },
         "band_10_90_coverage": float(np.mean((obs >= lo) & (obs <= hi))),
+        # Pearson r between observed day t and the ensemble median of day t + lag;
+        # a maximum at lag = +1 means the simulation is about one day late
+        "lag_correlation_median": {
+            str(lag): float(np.corrcoef(obs[3:-3], np.roll(med, -lag)[3:-3])[0, 1])
+            for lag in range(-3, 4)
+        },
+        "runoff_depth_mm": {
+            "obs": float(obs.sum() * 86.4 / area),
+            "sim_median": float(med.sum() * 86.4 / area),
+        },
         "share_members_KGE_above_mean_flow_benchmark": float(np.mean(m_kge > 1 - np.sqrt(2))),
     }
     with open(out / "daily_comparison.csv", "w", encoding="utf-8") as fh:

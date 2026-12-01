@@ -44,3 +44,18 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
 - 2026-12-01 addendum: user asked for a compiled LaTeX report (methodology, data, everything done) with high-end figures for presentation; approval of the 10 m burn depth deferred by the user until they evaluate. Written docs/report/report.tex (English, per project docs rule), 13 figures + TikZ workflow from tools/report/make_figures.py, tables from tools/report/make_tables.py; compiled with tectonic (19 pages). PDF and figures are git-ignored (regenerable). Also corrected: run v3 burn list has 25 names (not 26); D013 status updated (download approved and executed); conditioning statistics restricted to the bay basin (max breach 25.8 m, max fill 39.8 m to inspect).
 - 2026-12-01 addendum: user: "aprovado GR4H, use Penman-Monteith calculada com variáveis do ERA5, aprovo ERA5 e ponderação dos dados". D002 GR4H approved (HBV comparison and impervious component still pending); D003 PET = FAO-56 PM hourly from ERA5, ERA5 13 months 2023-01..2024-01 (8 vars), fractional area weighting approved. Goal: illustrative, uncalibrated discharge in the report.
 - 2026-12-01 addendum: user asked for the discharge section in the report now ("ponha a seção de vazão") and an hourly figure. Report compiled (26 pages) with section 7 from the PRELIMINARY run runs/discharge_test_202301 (January 2023 only, 14-day warm-up, 50 members), flagged in the text by \dqRunNote. Hourly event figure added (fig19). ERA5 13-month download in progress (1/13 done; 5 requests queued at CDS). Next: run discharge_pilot.py for 2023-01..2024-01 (warm-up to 2023-09-01, 300 members), regenerate figures/tables, recompile.
+
+## 2026-12-01 — ANA observations and first independent comparison (D014)
+- ANA HidroWebService client (`tools/audit/ana_hidroweb.py`); credentials in `.ana.env`
+  (git-ignored). The credentials were shown once in the session transcript by a failed
+  redaction; user advised to change the password.
+- No observed discharge in HidroWeb for Jan 2023 in these rivers; Parque Ribeira 59240000
+  daily discharge complete for 2018 (approved gauge/period).
+- ERA5 via the CDS time-series product (verified identical to the standard product, Jan 2023);
+  2017–2018 in `data/raw/era5/timeseries_8var`. `discharge_pilot.read_var` merges both products.
+- `tools/pilot/gauge_comparison.py` → `runs/gauge_59240000_2018`; report Section 7.3, Fig. 20,
+  Tables 7–8 (appendix B). Results: volume +36 %, ~1 day late, too little baseflow, KGE 0.21.
+- CDS standard queue: only Feb 2023 still queued (Jul/Aug 2023 and 2018 cancelled); the
+  sequential script (scratchpad `era5_seq.sh`) is still waiting. Remaining 2023 months could be
+  fetched through the time-series product (not yet done; user to decide).
+- Next: ANA rain gauges for a forcing check; X4 bounds for small catchments; D004 calibration.

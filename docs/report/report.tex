@@ -53,6 +53,7 @@
 \fancyfoot[C]{\sffamily\footnotesize\color{ink2}\thepage}
 
 \IfFileExists{tables/dq_macros.tex}{\input{tables/dq_macros.tex}}{}
+\IfFileExists{tables/gauge_macros.tex}{\input{tables/gauge_macros.tex}}{}
 \makeatletter\newcommand{\inputtab}[1]{\@@input #1 }\makeatother
 \newcommand{\code}[1]{\texttt{\small\hyphenchar\font=`\- #1}}
 \newcommand{\km}[1]{\SI{#1}{\kilo\metre\squared}}
@@ -121,8 +122,14 @@ intermittent link to the Suruí.
 ERA5, area-weighted forcing) runs end to end. Its uncalibrated ensemble gives a median total mean
 inflow of \dqTotP\,m$^3$\,s$^{-1}$ (10–90\,\%: \dqTotLo–\dqTotHi) for \dqWarmEnd{} to
 \dqEnd{} (Section~\ref{sec:discharge}).
-\item \textbf{Not validated.} No independent catchment areas or discharges have been compared yet.
-The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await approval.
+\item \textbf{First independent comparison (Section~\ref{sec:gauge}).} Drainage areas agree
+with ANA within 5\,\% at \gaFive{} of \gaN{} gauges; most of the others have coordinates that do
+not fall on the channel. At Parque Ribeira (Macacu, 2018) the uncalibrated ensemble has the right
+order of magnitude but overestimates the annual volume by about \SI{36}{\percent} (median), is
+about one day late and underestimates dry-season baseflow (KGE of the median \(0.21\)).
+\item \textbf{Not validated.} One gauge-year evaluated against an uncalibrated model is not a
+validation. The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await
+approval.
 \end{itemize}
 \end{keybox}
 
@@ -745,8 +752,8 @@ Fig.~\ref{fig:final}.}
 
 \begin{keybox}{Status of this section}
 The model structure (GR4H, D002), the evapotranspiration method (FAO-56 Penman–Monteith from
-ERA5) and the basin weighting are approved. The GR4H parameters are \textbf{not calibrated}: no
-observed discharge is available, so they come from trial ranges. The hydrographs below show the
+ERA5) and the basin weighting are approved. The GR4H parameters are \textbf{not calibrated}: they come from
+trial ranges and are not fitted to any observation. The hydrographs below show the
 order of magnitude and timing that the approved chain produces with ERA5 forcing. They are not
 estimates of the real discharge, and nothing in this section is validated.\par\smallskip
 \dqRunNote
@@ -939,12 +946,109 @@ They cannot support absolute values for three reasons:
 \end{itemize}
 Calibration or regionalisation (D004) against observed discharge is required before any use.
 
+\subsection{Independent comparison: Parque Ribeira, 2018}
+\label{sec:gauge}
+
+\begin{keybox}{What this comparison is}
+An evaluation of the \emph{uncalibrated} ensemble against independent observations at one
+gauge for one year (D014). The parameters were not tuned to these data. One gauge-year does not
+validate the model or the bay inflows.
+\end{keybox}
+
+\paragraph{Observed data.} ANA HidroWebService (station inventory and conventional series),
+accessed 2026-12-01 with the user's credentials. For the period of the preliminary run
+(January 2023) no observed discharge exists for these rivers in HidroWeb:
+\begin{itemize}[leftmargin=1.2em]
+\item telemetry returned stage only, at one gauge (Quizanga);
+\item INEA-operated gauges have no discharge series in HidroWeb.
+\end{itemize}
+Gauge 59240000 Parque Ribeira (Rio Macacu, operated by SGB-CPRM for ANA, closed in 2019) has
+consistent daily discharge (consistency level 2, from the rating curve), complete for 2018. ERA5
+for 2017 (warm-up) and 2018 came from the CDS time-series product; for January 2023 it is
+identical to the standard product at every grid point, hour and variable.
+
+\paragraph{Drainage areas.} \gaStations{} ANA fluviometric stations fall inside the delineated
+catchments; \gaN{} of them have an ANA drainage area of at least \km{20}
+(Table~\ref{tab:gaugeareas}, appendix). The model area is the largest D8 accumulation within
+three cells (\SI{90}{m}) of the inventory coordinates; the ANA area is not used to choose the
+cell. The ratio model/ANA is:
+\begin{itemize}[leftmargin=1.2em]
+\item within 5\,\% at \gaFive{} gauges, among them Barragem da CEDAE (\num{1070} vs
+\num{1075}\,km²), Quizanga, Parque Ribeira, Japuíba and Ponte Tanguá. Reta Nova on the Caceribu
+is an exception (ratio 1.28);
+\item within 5–30\,\% at \gaThirty{};
+\item below 0.1 at \gaMiss{}: the point is not on the channel within \SI{90}{m}. About half are
+DNOS gauges of the 1950s–1960s whose coordinates are given to the nearest minute (about
+\SI{1.8}{km});
+\item other ratios at \gaOther{}, mostly urban canals of the Baixada (Sarapuí, Pavuna) where the
+\SI{30}{m} grid cannot follow the canal network, or points on a tributary next to the main stem.
+\end{itemize}
+At Parque Ribeira the traced catchment is \km{\gArea} against \km{\gAnaArea} (\gAreaPct\,\%).
+
+\paragraph{Setup.} Same chain and the same 300-member Latin hypercube as in the previous
+subsection, run on the Parque Ribeira catchment from 2017-01-01 (one year of warm-up). Hourly
+discharge is averaged to the local day (UTC$-$3, the reference of the ANA daily values; the 1\,h
+daylight-saving shift is not applied). Missing observations would be excluded, never set to zero;
+\gDays{} days are compared (31 December lacks the last three forcing hours).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig20_gauge_parque_ribeira.pdf}
+\caption{Parque Ribeira (59240000), 2018. (a) Daily discharge, log scale: observed (black),
+uncalibrated ensemble median and 10–90\,\% band; bars, daily catchment rainfall from ERA5
+(inverted). (b) Monthly means: observed (dots), ensemble median (tick) and 10–90\,\% range of the
+members' monthly means. (c) Flow-duration curves.}
+\label{fig:gauge}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Daily performance at Parque Ribeira, 2018 (\gDays{} days). Distribution over the 300
+members and the score of the ensemble median. NSE: Nash–Sutcliffe efficiency; KGE: Kling–Gupta
+efficiency (KGE $> 1-\sqrt{2} \approx -0.41$ beats the mean-flow benchmark).}
+\label{tab:gauge}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& min & p10 & p50 & p90 & max & median series\\
+\midrule
+\inputtab{tables/tab_gauge_metrics.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Findings.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Volume.} Observed mean \gObsMean\,m$^3$\,s$^{-1}$; simulated
+\gSimMean\,m$^3$\,s$^{-1}$ (members \gSimMeanLo–\gSimMeanHi). ERA5 gives \gP\,mm of rain; the
+observed runoff is \gQobsMm\,mm ($C = \gCobs$) and the simulated \gQsimMm\,mm ($C = \gCsim$). Every
+member overestimates, so the error is not a matter of parameter choice within the ranges: with
+$X_2 = 0$ the annual volume is set by rainfall minus evaporation. Candidate causes are ERA5
+rainfall over the Serra do Mar, evaporation limited by the grass-reference ET$_0$, water
+abstraction upstream, and rating-curve error at high flows. Rain-gauge data (ANA
+pluviometers inside the catchment) are needed to separate them.
+\item \textbf{Timing.} The correlation between the median and the observations is \gRzero{} on
+the same day and \gRbest{} when the simulation is shifted by \gLagBest{} day: the simulated
+response is about one day late. This is consistent with the $X_4$ range (26–70\,h), taken from
+daily-step studies, being too slow for a \km{290} mountain catchment.
+\item \textbf{Seasonality.} Wet-season months are overestimated (January, February, November) and
+dry-season baseflow is underestimated (July: observed about \SI{4}{m^3/s}, simulated below 2). The
+flow-duration curves cross near 45\,\% exceedance: the model is too flashy, with too little slow
+storage.
+\item \textbf{Peaks.} The two largest observed days (4 January and 15 March, about
+\SI{100}{m^3/s}) are missed. On 15 March ERA5 has under \SI{3}{mm} over the catchment: a local
+convective storm that the \ang{0.25} reanalysis does not resolve.
+\item \textbf{Uncertainty.} The 10–90\,\% band contains the observation on \gCover\,\% of days.
+Parameter spread alone does not represent the forcing error.
+\end{itemize}
+These results point to calibration against observations (D004), shorter $X_4$ bounds for small
+catchments and a check of the forcing against rain gauges before any absolute use.
+
 % ------------------------------------------------------------------ 8
 \section{Limitations and open issues}
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{Validation.} No independent catchment areas or discharges have been compared yet.
-ANA telemetry did not return discharge for these rivers in 2020–2023, and ANA credentials are not
-yet available. No result here may be called validated.
+\item \textbf{Validation.} One gauge (Parque Ribeira, 2018) has been compared with the
+uncalibrated model (Section~\ref{sec:gauge}). HidroWeb has no discharge for these rivers in 2023,
+and INEA gauges have no discharge series there. No result here may be called validated.
 \item \textbf{Terrain.}
   \begin{itemize}
   \item The \SI{30}{m} grid is derived from a 1″ product and cannot resolve narrow urban canals,
@@ -989,7 +1093,9 @@ pending:
   \item calibration and regionalisation for ungauged catchments (D004);
   \item verification of the supplementary references (D008).
   \end{itemize}
-\item Find observed discharge for independent validation (ANA, INEA, literature).
+\item Extend the observations: ANA rain gauges inside the catchments (forcing check), INEA
+discharge for recent years (new source, needs approval), and the other gauges of
+Table~\ref{tab:gaugeareas}.
 \item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
 operational repository.
 \end{enumerate}
@@ -1021,6 +1127,19 @@ python tools/audit/era5_fetch_month.py data/raw/era5/hourly_8var 2023 1 \
   surface_pressure            # repeat for 2023-02 ... 2024-01
 python tools/pilot/discharge_pilot.py terrain_pilot_v3_b10 discharge_pilot_v1
 
+# ANA observations and gauge comparison (D014; credentials in .ana.env)
+python tools/audit/ana_hidroweb.py data/raw/ana inventory RJ
+python tools/audit/ana_hidroweb.py data/raw/ana conventional HidroSerieVazao \
+  59240000 2018-01-01 2018-12-31
+python tools/audit/ana_stations_in_catchments.py terrain_pilot_v3_b10 \
+  runs/discharge_pilot_v1/catchments_by_outlet.tif \
+  runs/ana_stations/stations_v3_b10.json
+python tools/audit/era5_timeseries_fetch.py data/raw/era5/timeseries_8var \
+  2017-01-01 2017-12-31 -22.0 -44.0 -23.25 -42.5 <8 variables>  # and 2018
+python tools/pilot/gauge_comparison.py terrain_pilot_v3_b10 gauge_59240000_2018 \
+  59240000 -22.5897 -42.735 289 \
+  --obs data/raw/ana/HidroSerieVazao_59240000_2018-01-01_2018-12-31.json
+
 # figures, tables, PDF
 python tools/report/make_figures.py docs/report/figures
 python tools/report/make_tables.py  docs/report/tables
@@ -1030,5 +1149,24 @@ cd docs/report && tectonic report.tex
 
 \noindent The full audit trail is in \code{docs/HANDOFF.md}, \code{docs/DECISIONS.md},
 \code{docs/decisions/} and \code{docs/audit/} (in particular \code{PHASE2\_TERRAIN\_PILOT.md}).
+
+\section{ANA gauges and drainage areas}
+\begin{small}
+\setlength{\LTcapwidth}{\linewidth}
+\begin{longtable}{@{}llrrr@{}}
+\caption{ANA fluviometric stations inside the delineated catchments with an ANA drainage area of
+at least \km{20}. Model area: largest D8 accumulation within \SI{90}{m} of the inventory
+coordinates. Ratios near 0 mean the point is not on the channel (coarse historical
+coordinates).}\label{tab:gaugeareas}\\
+\toprule
+Code & Station & ANA (km²) & Model (km²) & Ratio\\
+\midrule\endfirsthead
+\toprule
+Code & Station & ANA (km²) & Model (km²) & Ratio\\
+\midrule\endhead
+\inputtab{tables/tab_gauge_areas.tex}
+\bottomrule
+\end{longtable}
+\end{small}
 
 \end{document}

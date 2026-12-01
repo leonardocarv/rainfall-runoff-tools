@@ -53,15 +53,33 @@ from rainfall_runoff.forcing.weights import area_weights  # noqa: E402
 from rainfall_runoff.models.gr4h import mass_balance_residual, run_gr4h  # noqa: E402
 
 ERA5_DIR = ROOT / "data" / "raw" / "era5" / "hourly_8var"
+# Same ERA5 values from the time-series product (verified identical for Jan 2023, D014)
+ERA5_TS_DIR = ROOT / "data" / "raw" / "era5" / "timeseries_8var"
 ACCUM = ("tp", "ssrd", "strd")
 INST = ("t2m", "d2m", "u10", "v10", "sp")
 GRIB_SHORT = {"t2m": "2t", "d2m": "2d", "u10": "10u", "v10": "10v"}  # GRIB shortName
 
 
 def read_var(short: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return (valid_time, values (N, nlat, nlon), lat, lon) over all monthly files."""
+    """Return (valid_time, values (N, nlat, nlon), lat, lon) over all ERA5 files.
+
+    Standard single-level GRIB files and time-series NetCDF files are merged;
+    duplicated valid times keep one value (the products are identical, D014).
+    Latitudes are returned descending, as in the GRIB files.
+    """
     times, vals = [], []
     lat = lon = None
+    for f in sorted(ERA5_TS_DIR.glob("era5ts_*.nc")):
+        ds = xr.open_dataset(f)
+        da = ds[short].sortby("latitude", ascending=False)
+        if lat is not None and not (
+            np.allclose(lat, da["latitude"].values) and np.allclose(lon, da["longitude"].values)
+        ):
+            raise SystemExit(f"{f.name}: grid differs from other ERA5 files")
+        lat, lon = da["latitude"].values, da["longitude"].values
+        times.append(ds["valid_time"].values)
+        vals.append(da.values)
+        ds.close()
     for f in sorted(ERA5_DIR.glob("era5_*.grib")):
         ds = xr.open_dataset(
             f,
@@ -71,6 +89,10 @@ def read_var(short: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray
                 "filter_by_keys": {"shortName": GRIB_SHORT.get(short, short)},
             },
         )
+        if lat is not None and not (
+            np.allclose(lat, ds["latitude"].values) and np.allclose(lon, ds["longitude"].values)
+        ):
+            raise SystemExit(f"{f.name}: grid differs from other ERA5 files")
         names = list(ds.data_vars)
         if len(names) != 1:
             raise SystemExit(f"{f.name}: expected one variable for {short}, got {names}")

@@ -51,6 +51,87 @@ def f1(v: float) -> str:
     return f"{v:,.1f}".replace(",", r"\,")
 
 
+def gauge_tables(out: Path) -> None:
+    """Macros for the gauge comparison and the ANA drainage-area table (D014)."""
+    import os
+
+    mac: dict[str, str] = {}
+    st = ROOT / "runs" / "ana_stations" / "stations_v3_b10.json"
+    if st.exists():
+        rows_all = json.loads(st.read_text("utf-8"))
+        sel = [r for r in rows_all if r["ana_area_km2"] and r["ana_area_km2"] >= 20]
+        sel.sort(key=lambda r: -r["ana_area_km2"])
+        lines = []
+        ratios = []
+        for r in sel:
+            ratio = r["d8_area_km2"] / r["ana_area_km2"]
+            ratios.append(ratio)
+            name = r["name"].strip().title().replace("&", r"\&")
+            for w in ("Da", "De", "Do", "Das", "Dos"):
+                name = name.replace(f" {w} ", f" {w.lower()} ")
+            lines.append(
+                f"{r['code']} & {name} & {f1(r['ana_area_km2'])} & {f1(r['d8_area_km2'])} & "
+                f"{ratio:.2f} \\\\"
+            )
+        (out / "tab_gauge_areas.tex").write_text("\n".join(lines) + "\n", "utf-8")
+        ra = np.array(ratios)
+        mac["gaStations"] = str(len(rows_all))
+        mac["gaN"] = str(ra.size)
+        mac["gaFive"] = str(int((np.abs(ra - 1) <= 0.05).sum()))
+        mac["gaThirty"] = str(int(((np.abs(ra - 1) > 0.05) & (np.abs(ra - 1) <= 0.30)).sum()))
+        mac["gaMiss"] = str(int((ra < 0.1).sum()))
+        mac["gaOther"] = str(
+            int(ra.size) - sum(int(mac[k]) for k in ("gaFive", "gaThirty", "gaMiss"))
+        )
+    run = ROOT / "runs" / os.environ.get("RRT_GAUGE_RUN", "gauge_59240000_2018")
+    if (run / "summary.json").exists():
+        g = json.loads((run / "summary.json").read_text("utf-8"))
+        mm, me = g["metrics_members"], g["metrics_ensemble_median"]
+        mac.update(
+            gDays=str(g["days_compared"]),
+            gArea=f1(g["delineated_area_km2"]),
+            gAnaArea=f1(g["gauge"]["ana_area_km2"]),
+            gAreaPct=f"{100 * (g['area_ratio_model_to_ana'] - 1):+.1f}".replace("-", "−"),
+            gObsMean=f"{g['obs_mean_m3s']:.1f}",
+            gObsMax=f"{g['obs_max_m3s']:.0f}",
+            gSimMean=f"{g['sim_mean_m3s_members']['p50']:.1f}",
+            gSimMeanLo=f"{g['sim_mean_m3s_members']['p10']:.1f}",
+            gSimMeanHi=f"{g['sim_mean_m3s_members']['p90']:.1f}",
+            gP=f"{g['P_mm_compared_days']:,.0f}".replace(",", r"\,"),
+            gCover=f"{100 * g['band_10_90_coverage']:.0f}",
+            gNegEt=str(g["et0_negative_hours_set_to_zero"]),
+        )
+        lc = {int(k): v for k, v in g["lag_correlation_median"].items()}
+        best = max(lc, key=lambda k: lc[k])
+        rd = g["runoff_depth_mm"]
+        p_mm = g["P_mm_compared_days"]
+        mac.update(
+            gRzero=f"{lc[0]:.2f}",
+            gLagBest=str(best),
+            gRbest=f"{lc[best]:.2f}",
+            gQobsMm=f"{rd['obs']:.0f}",
+            gQsimMm=f"{rd['sim_median']:,.0f}".replace(",", r"\,"),
+            gCobs=f"{rd['obs'] / p_mm:.2f}",
+            gCsim=f"{rd['sim_median'] / p_mm:.2f}",
+        )
+        rows = []
+        for key, label in (
+            ("NSE", "NSE"),
+            ("NSE_log", "NSE (log Q)"),
+            ("KGE", "KGE"),
+            ("bias_pct", r"Bias (\%)"),
+        ):
+            m = mm[key]
+            fmt = "{:+.0f}" if key == "bias_pct" else "{:.2f}"
+            vals = [m["min"], m["p10"], m["p50"], m["p90"], m["max"], me[key]]
+            cells = " & ".join(fmt.format(v).replace("-", "−") for v in vals)
+            rows.append(label + " & " + cells + r" \\")
+        (out / "tab_gauge_metrics.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    (out / "gauge_macros.tex").write_text(
+        "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
+    )
+
+
 def discharge_tables(out: Path, inv: list[dict[str, str]]) -> None:
     import os
 
@@ -203,6 +284,7 @@ def main() -> int:
         )
     (out / "tab_runs.tex").write_text("\n".join(rows) + "\n", "utf-8")
     discharge_tables(out, inv)
+    gauge_tables(out)
     print("tables written to", out)
     return 0
 
