@@ -1,0 +1,14 @@
+data/
+runs/
+references/library/*
+!references/library/.gitkeep
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.cdsapirc
+.venv/
+__pycache__/
+.pytest_cache/
+.claude/settings.local.json

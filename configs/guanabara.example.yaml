@@ -1,0 +1,30 @@
+case_id: guanabara
+region:
+  estuary_polygon: null # required verified input
+  outlet_inventory: null
+  projected_crs: null # propose after audit
+terrain:
+  max_native_pixel_size_m: 15
+  source: null
+  conditioning_method: null
+forcing:
+  provider: null # era5, era5_land, ifs, gfs, wrf
+  start_utc: null
+  end_utc: null
+  output_interval_minutes: 60 # proposed
+  bias_correction: null
+model:
+  type: null
+  timestep_minutes: null
+  warmup_days: null
+  parameter_file: null
+references:
+  library_path: references/library
+paths:
+  raw: data/raw
+  processed: data/processed
+  runs: runs
+export:
+  formats: [csv, netcdf]
+  delft3d: false
+  roms: false

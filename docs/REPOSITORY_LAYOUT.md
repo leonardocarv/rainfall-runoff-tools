@@ -1,0 +1,2 @@
+# Intended implementation layout
+`src/rainfall_runoff/` with `config`, `cli`, `providers`, `terrain`, `catchments`, `forcing`, `models`, `routing`, `calibration`, `validation`, `export`, `provenance`; `tests/unit`, `tests/integration`, `tests/fixtures`; `configs/`; `references/`; `docs/`; `data/` (ignored); `runs/` (ignored). Create code only after gate approval. Use a pyproject and locked environment after dependency audit. Keep reusable package independent of case files. No large data or copyrighted articles in git.
