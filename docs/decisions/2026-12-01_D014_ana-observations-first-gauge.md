@@ -65,3 +65,11 @@ advised to change the password.
   `runs/gauge_59240000_2018/summary.json`.
 - Drainage-area check over 54 ANA stations (area ≥ 20 km²): 16 within 5 %, 7 within 5–30 %,
   19 off-channel (ratio < 0.1), 12 other.
+
+## Addendum 2026-12-01 — rain-gauge check
+Five SGB-CPRM gauges (2242014, 2242016, 2242024, 2242025, 2242009), 2018 complete, consistency
+level 1 (raw). Reading convention: 24 h ending at 07:00 local of the recorded day (r 0.72 vs
+0.29 for the alternative). Thiessen catchment rainfall 2,965 mm vs ERA5 2,393 mm (ratio 0.81);
+ERA5 has more wet days (234 vs 192) and weaker heavy days (p95 30 vs 50 mm). ERA5 rainfall excess
+is therefore not the cause of the simulated volume excess. `tools/pilot/forcing_check.py`,
+`runs/rain_check_59240000_2018`.

@@ -127,6 +127,62 @@ def gauge_tables(out: Path) -> None:
             cells = " & ".join(fmt.format(v).replace("-", "−") for v in vals)
             rows.append(label + " & " + cells + r" \\")
         (out / "tab_gauge_metrics.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    # X4 sensitivity at the gauge (default trial range vs Kirpich-based range)
+    x4rows = []
+    for name, label in (
+        (os.environ.get("RRT_GAUGE_RUN", "gauge_59240000_2018"), "trial (daily-step studies)"),
+        (os.environ.get("RRT_GAUGE_RUN_TC", "gauge_59240000_2018_x4tc"), r"0.5–2 $\times t_c$"),
+    ):
+        f = ROOT / "runs" / name / "summary.json"
+        if not f.exists():
+            continue
+        g = json.loads(f.read_text("utf-8"))
+        me = g["metrics_ensemble_median"]
+        lc = {int(k): v for k, v in g["lag_correlation_median"].items()}
+        best = max(lc, key=lambda k: lc[k])
+        lo4, hi4 = g["x4_bounds_hours"]
+        cells = [
+            label,
+            f"{lo4:.1f}–{hi4:.1f}",
+            f"{me['NSE']:.2f}",
+            f"{me['KGE']:.2f}",
+            f"{me['bias_pct']:+.0f}",
+            f"{lc[0]:.2f}",
+            f"{best:+d} d ({lc[best]:.2f})",
+        ]
+        cells[2:] = [c.replace("-", "−") for c in cells[2:]]
+        x4rows.append(" & ".join(cells) + r" \\")
+        mac["gTc"] = f"{g['kirpich_tc_hours']:.1f}"
+        mac["gLpKm"] = f"{g['longest_flow_path']['length_m'] / 1000:.0f}"
+        mac["gDropM"] = f"{g['longest_flow_path']['drop_m']:,.0f}".replace(",", r"\,")
+        mac["gEtZero"] = f"{g['et0_mm']:,.0f}".replace(",", r"\,")
+        mac["gAE"] = f"{g['ae_mm_median']:,.0f}".replace(",", r"\,")
+    if x4rows:
+        (out / "tab_gauge_x4.tex").write_text("\n".join(x4rows) + "\n", "utf-8")
+    # ERA5 vs rain gauges
+    rc = ROOT / "runs" / os.environ.get("RRT_RAIN_RUN", "rain_check_59240000_2018") / "summary.json"
+    if rc.exists():
+        r = json.loads(rc.read_text("utf-8"))
+        gs, es = r["catchment_gauges_thiessen"], r["catchment_era5"]
+
+        def th(v: float) -> str:
+            return f"{v:,.0f}".replace(",", r"\,")
+
+        mac.update(
+            rcN=str(len(r["per_gauge"])),
+            rcDays=str(r["days_compared"]),
+            rcGauge=th(gs["total_mm"]),
+            rcEra=th(es["total_mm"]),
+            rcRatio=f"{r['ratio_era5_to_gauges']:.2f}",
+            rcR=f"{r['r_daily_catchment']:.2f}",
+            rcRalt=f"{r['convention_tested']['starting']['r']:.2f}",
+            rcWetG=str(gs["wet_days_ge1mm"]),
+            rcWetE=str(es["wet_days_ge1mm"]),
+            rcPg=f"{gs['p95_wet_mm']:.0f}",
+            rcPe=f"{es['p95_wet_mm']:.0f}",
+            rcMin=th(min(v["gauge"]["total_mm"] for v in r["per_gauge"].values())),
+            rcMax=th(max(v["gauge"]["total_mm"] for v in r["per_gauge"].values())),
+        )
     (out / "gauge_macros.tex").write_text(
         "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
     )
@@ -178,6 +234,12 @@ def discharge_tables(out: Path, inv: list[dict[str, str]]) -> None:
         "dqNegEtMm": f"{s['et0_negative_total_mm']:.1f}",
         "dqTinyP": str(s["precip_tiny_negatives_set_to_zero"]),
     }
+    x4b = {k: v.get("x4_bounds_hours") for k, v in s["outlets"].items()}
+    if all(v is not None for v in x4b.values()):
+        kmin = min(x4b, key=lambda k: x4b[k][0])
+        kmax = max(x4b, key=lambda k: x4b[k][1])
+        mac["dqXfourMin"] = f"{x4b[kmin][0]:.1f}–{x4b[kmin][1]:.1f}\\,h ({NAMES[kmin]})"
+        mac["dqXfourMax"] = f"{x4b[kmax][0]:.1f}–{x4b[kmax][1]:.1f}\\,h ({NAMES[kmax]})"
     short = per["analysis_hours"] < 24 * 60
     t_start = np.datetime64(per["start_interval_end"][:13])
     warm_h = int((np.datetime64(per["warmup_end"]) - t_start).astype("timedelta64[h]").astype(int))

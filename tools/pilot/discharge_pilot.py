@@ -51,6 +51,7 @@ from rainfall_runoff.forcing.pet import (  # noqa: E402
 )
 from rainfall_runoff.forcing.weights import area_weights  # noqa: E402
 from rainfall_runoff.models.gr4h import mass_balance_residual, run_gr4h  # noqa: E402
+from rainfall_runoff.terrain.flowpath import kirpich_tc_hours, longest_flow_path  # noqa: E402
 
 ERA5_DIR = ROOT / "data" / "raw" / "era5" / "hourly_8var"
 # Same ERA5 values from the time-series product (verified identical for Jan 2023, D014)
@@ -164,6 +165,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--x1", type=float, nargs=2, default=(100.0, 1200.0))
     ap.add_argument("--x3", type=float, nargs=2, default=(20.0, 300.0))
     ap.add_argument("--x4-hours", type=float, nargs=2, default=(1.1 * 24, 2.9 * 24))
+    ap.add_argument(
+        "--x4-tc-factors",
+        type=float,
+        nargs=2,
+        default=None,
+        help="per-catchment X4 bounds as factors of the Kirpich time of concentration",
+    )
     ap.add_argument("--seed", type=int, default=20261201)
     a = ap.parse_args(argv)
 
@@ -179,6 +187,20 @@ def main(argv: list[str] | None = None) -> int:
         dst.write(lab.astype(np.int16), 1)
     ids = ctx.ids
     area_km2 = np.array([(lab == ctx.num[k]).sum() * 0.0009 for k in ids])
+    tdir = ROOT / "data/processed" / a.terrain_run
+    with rasterio.open(tdir / "d8_pointer.tif") as src:
+        pointer = src.read(1)
+    with rasterio.open(tdir / "d8_accum_cells.tif") as src:
+        acc = src.read(1)
+    with rasterio.open(tdir / "dem_conditioned.tif") as src:
+        dem = src.read(1)
+    tc_h: dict[str, float] = {}
+    for k in ids:
+        m = lab == ctx.num[k]
+        r0, c0 = np.unravel_index(int(np.argmax(np.where(m, acc, -1))), acc.shape)
+        ptr_k = np.where(m, pointer, 0)  # trace only inside this outlet's label
+        fp = longest_flow_path(ptr_k, dem, (int(r0), int(c0)), abs(tr.a))
+        tc_h[k] = kirpich_tc_hours(fp.length_m, max(fp.slope, 1e-4))
 
     t0 = np.datetime64(a.start)
     t1 = np.datetime64(a.end)
@@ -209,11 +231,17 @@ def main(argv: list[str] | None = None) -> int:
     u = lhs(a.members, rng)
     x1 = np.exp(np.log(a.x1[0]) + u[:, 0] * (np.log(a.x1[1]) - np.log(a.x1[0])))
     x3 = np.exp(np.log(a.x3[0]) + u[:, 1] * (np.log(a.x3[1]) - np.log(a.x3[0])))
-    x4 = a.x4_hours[0] + u[:, 2] * (a.x4_hours[1] - a.x4_hours[0])
     nk, nm = len(ids), a.members
+    if a.x4_tc_factors:
+        lo4 = np.array([max(a.x4_tc_factors[0] * tc_h[k], 0.6) for k in ids])
+        hi4 = np.array([a.x4_tc_factors[1] * tc_h[k] for k in ids])
+    else:
+        lo4 = np.full(nk, a.x4_hours[0])
+        hi4 = np.full(nk, a.x4_hours[1])
+    x4_all = (lo4[:, None] + u[None, :, 2] * (hi4 - lo4)[:, None]).reshape(-1)
     P = np.repeat(p_c, nm, axis=1)  # (T, nk*nm), catchment-major
     E = np.repeat(e_c, nm, axis=1)
-    res = run_gr4h(P, E, np.tile(x1, nk), 0.0, np.tile(x3, nk), np.tile(x4, nk))
+    res = run_gr4h(P, E, np.tile(x1, nk), 0.0, np.tile(x3, nk), x4_all)
     resid = mass_balance_residual(P, res)
     q_mm = res.q.reshape(len(ends), nk, nm)
     q_m3s = q_mm * area_km2[None, :, None] / 3.6
@@ -280,6 +308,8 @@ def main(argv: list[str] | None = None) -> int:
             "Q_mean_m3s": {f"p{p}": float(np.percentile(q_mean[i], p)) for p in (10, 50, 90)},
             "runoff_ratio_p50": float(np.median(q_mm[kp, i].sum(axis=0)) / ptot) if ptot else None,
             "analysis_days": ndays,
+            "kirpich_tc_hours": tc_h[k],
+            "x4_bounds_hours": [float(lo4[i]), float(hi4[i])],
         }
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k not in ("weights_cells",)}, indent=1))

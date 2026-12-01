@@ -126,7 +126,9 @@ inflow of \dqTotP\,m$^3$\,s$^{-1}$ (10–90\,\%: \dqTotLo–\dqTotHi) for \dqWar
 with ANA within 5\,\% at \gaFive{} of \gaN{} gauges; most of the others have coordinates that do
 not fall on the channel. At Parque Ribeira (Macacu, 2018) the uncalibrated ensemble has the right
 order of magnitude but overestimates the annual volume by about \SI{36}{\percent} (median), is
-about one day late and underestimates dry-season baseflow (KGE of the median \(0.21\)).
+about one day late and underestimates dry-season baseflow (KGE of the median \(0.21\)). ERA5
+rainfall is about 19\,\% \emph{below} the ANA rain gauges, so the volume excess has another cause.
+Bounding $X_4$ by the time of concentration removes the delay.
 \item \textbf{Not validated.} One gauge-year evaluated against an uncalibrated model is not a
 validation. The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await
 approval.
@@ -833,11 +835,18 @@ split spatially at the tributary's own outlet.
   \begin{itemize}
   \item $X_1$ in 100–1200\,mm (log-uniform);
   \item $X_3$ in 20–300\,mm (log-uniform);
-  \item $X_4$ in 26–70\,h;
+  \item $X_4$ per catchment, from 0.5 to 2 times the Kirpich time of concentration $t_c$
+  (uniform);
   \item $X_2=0$ (closed catchments).
   \end{itemize}
-These are the GR4J ranges commonly quoted from Perrin et al.\ (2003), converted to hours. They are
-supplementary literature still to be verified (D008), and they come from temperate catchments.
+The $X_1$ and $X_3$ ranges are the GR4J ranges commonly quoted from Perrin et al.\ (2003); they
+are supplementary literature still to be verified (D008) and come from temperate catchments. The
+$X_4$ bounds replace the earlier 26–70\,h range, which made every catchment respond about a day
+late (Section~\ref{sec:gauge}). $t_c$ (hours) follows Kirpich (1940),
+$t_c = 0.0195\,L^{0.77} S^{-0.385}/60$, with $L$ the longest D8 flow path (m) and $S$ its mean
+slope on the conditioned DEM. The resulting bounds run from \dqXfourMin{} to \dqXfourMax. Kirpich
+was fitted on small rural catchments, so here it only sets the order of magnitude; the citation
+is still to be verified (D008).
 \item \textbf{Coherent totals:} each ensemble member applies the same parameter set to every
 catchment, so the bay totals are internally consistent.
 \item \textbf{Period:} \dqStart{} to \dqEnd{}. Results before \dqWarmEnd{} are a warm-up and
@@ -886,11 +895,10 @@ Figure~\ref{fig:dqhour} shows the hourly series around the largest event of the 
 (peak of the median bay total at \dqEvPeak). Each catchment responds to the hourly rainfall
 bursts, and the ensemble band widens around the peaks.
 
-The two small urban catchments (Canal do Cunha, Irajá) respond over days, not hours. This comes
-from the $X_4$ range (26–70\,h), which was derived for larger temperate catchments modelled at a
-daily step. Real response times in these canalised urban basins are probably a few hours, so
-their simulated peaks are likely too low and too late. Area-dependent $X_4$ bounds and the
-impervious-area component (pending) are the first candidates to address this.
+With the $t_c$-based $X_4$ bounds, the small urban catchments (Canal do Cunha, Irajá) peak
+within a few hours of the rainfall bursts, as expected for canalised basins. Without an
+impervious-area component (pending), their peak volumes are still those of a pervious
+catchment.
 
 \begin{figure}[H]
 \centering
@@ -986,7 +994,9 @@ DNOS gauges of the 1950s–1960s whose coordinates are given to the nearest minu
 At Parque Ribeira the traced catchment is \km{\gArea} against \km{\gAnaArea} (\gAreaPct\,\%).
 
 \paragraph{Setup.} Same chain and the same 300-member Latin hypercube as in the previous
-subsection, run on the Parque Ribeira catchment from 2017-01-01 (one year of warm-up). Hourly
+subsection, run on the Parque Ribeira catchment from 2017-01-01 (one year of warm-up). This
+first comparison used the earlier $X_4$ range of 26–70\,h; the $t_c$-based range is tested at the
+end of this subsection. Hourly
 discharge is averaged to the local day (UTC$-$3, the reference of the ANA daily values; the 1\,h
 daylight-saving shift is not applied). Missing observations would be excluded, never set to zero;
 \gDays{} days are compared (31 December lacks the last three forcing hours).
@@ -1022,10 +1032,8 @@ efficiency (KGE $> 1-\sqrt{2} \approx -0.41$ beats the mean-flow benchmark).}
 \gSimMean\,m$^3$\,s$^{-1}$ (members \gSimMeanLo–\gSimMeanHi). ERA5 gives \gP\,mm of rain; the
 observed runoff is \gQobsMm\,mm ($C = \gCobs$) and the simulated \gQsimMm\,mm ($C = \gCsim$). Every
 member overestimates, so the error is not a matter of parameter choice within the ranges: with
-$X_2 = 0$ the annual volume is set by rainfall minus evaporation. Candidate causes are ERA5
-rainfall over the Serra do Mar, evaporation limited by the grass-reference ET$_0$, water
-abstraction upstream, and rating-curve error at high flows. Rain-gauge data (ANA
-pluviometers inside the catchment) are needed to separate them.
+$X_2 = 0$ the annual volume is set by rainfall minus evaporation. The rain-gauge check below
+rules out an ERA5 rainfall excess as the cause.
 \item \textbf{Timing.} The correlation between the median and the observations is \gRzero{} on
 the same day and \gRbest{} when the simulation is shifted by \gLagBest{} day: the simulated
 response is about one day late. This is consistent with the $X_4$ range (26–70\,h), taken from
@@ -1040,8 +1048,62 @@ convective storm that the \ang{0.25} reanalysis does not resolve.
 \item \textbf{Uncertainty.} The 10–90\,\% band contains the observation on \gCover\,\% of days.
 Parameter spread alone does not represent the forcing error.
 \end{itemize}
-These results point to calibration against observations (D004), shorter $X_4$ bounds for small
-catchments and a check of the forcing against rain gauges before any absolute use.
+\paragraph{Rainfall check against ANA gauges.} \rcN{} SGB-CPRM rain gauges in or within
+\SI{5}{km} of the catchment have complete daily records for 2018 (ANA consistency level 1, i.e.\
+raw, not yet consisted). Their annual totals range from \rcMin{} to \rcMax\,mm. ANA readings are
+taken at 07:00 local time; attributing each reading to the 24\,h ending at the reading gives a
+daily correlation with ERA5 of \rcR, against \rcRalt{} for the 24\,h after it, so that convention
+is used. Over \rcDays{} days (Fig.~\ref{fig:rain}):
+\begin{itemize}[leftmargin=1.2em]
+\item catchment rainfall from the gauges (Thiessen weights) is \rcGauge\,mm, ERA5
+\rcEra\,mm (ratio \rcRatio). ERA5 is \emph{lower}, not higher;
+\item ERA5 has more wet days ($\ge$\,\SI{1}{mm}: \rcWetE{} against \rcWetG) and weaker heavy days
+(95th percentile of wet days \rcPe{} against \rcPg\,mm), the usual smoothing of a \ang{0.25}
+reanalysis.
+\end{itemize}
+The volume excess of the model therefore does not come from ERA5 rainfall. With the gauge rainfall
+the observed runoff (\gQobsMm\,mm) leaves about \SI{2000}{mm} for evaporation and losses, while
+ET$_0$ is \gEtZero\,mm and the model evaporates \gAE\,mm. Candidate explanations, which these data
+cannot separate:
+\begin{itemize}[leftmargin=1.2em]
+\item the rating curve underestimates high flows;
+\item water leaves the catchment, by abstraction or through groundwater that bypasses the gauge
+(GR4H represents this with $X_2<0$);
+\item the Atlantic Forest evaporates more than the grass reference;
+\item the gauge network overweights wet sites: Fazenda São Joaquim (\SI{3513}{mm}) carries
+about half of the Thiessen weight, and the data are not consisted.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig21_rain_check.pdf}
+\caption{Rainfall over the Parque Ribeira catchment, 2018. (a) Cumulative daily rainfall: ANA
+gauges (grey, labelled by altitude), Thiessen catchment mean (black) and area-weighted ERA5
+(blue). (b) Daily catchment rainfall, ERA5 against gauges.}
+\label{fig:rain}
+\end{figure}
+
+\paragraph{Response time.} The same comparison was repeated with $X_4$ bounded by the Kirpich
+time of concentration ($t_c = \gTc$\,h; longest flow path \gLpKm\,km, drop \gDropM\,m). The
+bounds come from the terrain, not from the observations. The one-day delay disappears; NSE and KGE
+barely change because the volume error dominates (Table~\ref{tab:gaugex4}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Parque Ribeira, 2018: ensemble-median scores for two $X_4$ ranges. $r_0$: daily
+correlation on the same day; last column: shift of the simulation with the highest correlation.}
+\label{tab:gaugex4}
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+$X_4$ range & hours & NSE & KGE & Bias (\%) & $r_0$ & best shift\\
+\midrule
+\inputtab{tables/tab_gauge_x4.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+These results point to calibration against observations (D004), with the exchange term $X_2$
+free, before any absolute use of the discharges.
 
 % ------------------------------------------------------------------ 8
 \section{Limitations and open issues}
@@ -1070,7 +1132,8 @@ catalogued (D008); this report therefore cites tools and datasets, not papers.
 \item \textbf{Tooling.} WhiteboxTools 2.4.0 \code{FillDepressions} occasionally panicked and
 succeeded unchanged on rerun. The pilot retries once and logs each retry.
 \item \textbf{Forcing.} ERA5 at \ang{0.25} (about 31\,km) is coarse for the small urban catchments
-and smooths convective rainfall. Bias correction is not applied (D003). The ERA5 box mean in
+and smooths convective rainfall. At Parque Ribeira in 2018 it is about 19\,\% below the ANA rain
+gauges, with more wet days and weaker heavy days. Bias correction is not applied (D003). The ERA5 box mean in
 Fig.~\ref{fig:era5} is not the basin-weighted forcing; that is used in Section~\ref{sec:discharge}.
 weighting are not yet decided.
 \end{itemize}
@@ -1093,9 +1156,9 @@ pending:
   \item calibration and regionalisation for ungauged catchments (D004);
   \item verification of the supplementary references (D008).
   \end{itemize}
-\item Extend the observations: ANA rain gauges inside the catchments (forcing check), INEA
-discharge for recent years (new source, needs approval), and the other gauges of
-Table~\ref{tab:gaugeareas}.
+\item Extend the observations: INEA discharge for recent years (new source, needs approval), the
+other gauges of Table~\ref{tab:gaugeareas}, and consisted rain-gauge data.
+\item Calibrate (D004) with $X_2$ free, starting at Parque Ribeira.
 \item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
 operational repository.
 \end{enumerate}
@@ -1119,13 +1182,17 @@ python tools/pilot/terrain_pilot.py configs/guanabara.example.yaml \
   --burn-lines ibge_bc25/rj_2018_edgv3.0/hid_trecho_drenagem_l.shp \
   --burn-names configs/guanabara/burn_rivers_bc25_v3.txt --burn-depth 10
 
-# ERA5 hourly forcing (13 monthly requests) and illustrative discharge
+# ERA5 hourly forcing: January 2023 (standard product) and the rest
+# (time-series product, verified identical) ; illustrative discharge
 python tools/audit/era5_fetch_month.py data/raw/era5/hourly_8var 2023 1 \
   -22.0 -44.0 -23.25 -42.5 total_precipitation 2m_temperature \
   2m_dewpoint_temperature 10m_u_component_of_wind 10m_v_component_of_wind \
   surface_solar_radiation_downwards surface_thermal_radiation_downwards \
-  surface_pressure            # repeat for 2023-02 ... 2024-01
-python tools/pilot/discharge_pilot.py terrain_pilot_v3_b10 discharge_pilot_v1
+  surface_pressure
+python tools/audit/era5_timeseries_fetch.py data/raw/era5/timeseries_8var \
+  2023-02-01 2024-02-01 -22.0 -44.0 -23.25 -42.5 <8 variables>
+python tools/pilot/discharge_pilot.py terrain_pilot_v3_b10 discharge_pilot_v1 \
+  --x4-tc-factors 0.5 2
 
 # ANA observations and gauge comparison (D014; credentials in .ana.env)
 python tools/audit/ana_hidroweb.py data/raw/ana inventory RJ
@@ -1139,6 +1206,11 @@ python tools/audit/era5_timeseries_fetch.py data/raw/era5/timeseries_8var \
 python tools/pilot/gauge_comparison.py terrain_pilot_v3_b10 gauge_59240000_2018 \
   59240000 -22.5897 -42.735 289 \
   --obs data/raw/ana/HidroSerieVazao_59240000_2018-01-01_2018-12-31.json
+#   (repeat as gauge_59240000_2018_x4tc with --x4-tc-factors 0.5 2)
+python tools/audit/ana_hidroweb.py data/raw/ana conventional HidroSerieChuva \
+  2242016 2018-01-01 2018-12-31     # and 2242014 2242024 2242025 2242009
+python tools/pilot/forcing_check.py runs/gauge_59240000_2018/gauge_catchment.tif \
+  rain_check_59240000_2018 2018 2242014 2242016 2242024 2242025 2242009
 
 # figures, tables, PDF
 python tools/report/make_figures.py docs/report/figures

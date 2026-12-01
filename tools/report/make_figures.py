@@ -1483,6 +1483,61 @@ def fig_gauge(ctx: Ctx, out: Path) -> None:
     save(fig, out, "fig20_gauge_parque_ribeira.pdf")
 
 
+RAIN_RUN = os.environ.get("RRT_RAIN_RUN", "rain_check_59240000_2018")
+
+
+def fig_rain_check(ctx: Ctx, out: Path) -> None:
+    """ERA5 catchment rainfall vs ANA rain gauges, Parque Ribeira catchment (D014)."""
+    import matplotlib.dates as mdates
+
+    run = ROOT / "runs" / RAIN_RUN
+    if not (run / "daily_rain.csv").exists():
+        print("skip fig21 (no rain check)")
+        return
+    with open(run / "daily_rain.csv", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    head, rows = rows[0], rows[1:]
+    d = np.array([r[0] for r in rows], dtype="datetime64[D]")
+    vals = np.array([[float(x) for x in r[1:]] for r in rows])
+    codes = head[1:-2]
+    summ = json.loads((run / "summary.json").read_text("utf-8"))
+    gth, era = vals[:, -2], vals[:, -1]
+    fig, (ax, axs) = plt.subplots(
+        1, 2, figsize=(7.0, 2.9), gridspec_kw=dict(width_ratios=[1.7, 1], wspace=0.28)
+    )
+    ends = []
+    for j, c in enumerate(codes):
+        ax.plot(d, np.cumsum(vals[:, j]), color=NEUTRAL, lw=0.8)
+        ends.append((float(np.cumsum(vals[:, j])[-1]), summ["per_gauge"][c]["altitude_m"]))
+    ypos = -1e9
+    for yv, alt in sorted(ends):  # de-clutter the end labels (gauge altitude)
+        ypos = max(yv, ypos + 140)
+        ax.text(d[-1], ypos, f" {alt:.0f} m", fontsize=5.5, color=INK2, va="center")
+    ax.plot(d, np.cumsum(gth), color=INK, lw=1.4, label="gauges (Thiessen)")
+    ax.plot(d, np.cumsum(era), color=SLOT[0], lw=1.4, label="ERA5 (area-weighted)")
+    ax.set_ylabel("cumulative rainfall, mm", fontsize=7)
+    ax.xaxis.set_major_locator(mdates.MonthLocator(bymonth=[1, 3, 5, 7, 9, 11]))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+    ax.set_xlim(d[0], d[-1] + np.timedelta64(40, "D"))
+    ax.legend(loc="lower right", fontsize=6.5, frameon=False)
+    panel(ax, "a")
+    lim = max(gth.max(), era.max()) * 1.05
+    axs.scatter(gth, era, s=6, color=SLOT[0], alpha=0.6, lw=0)
+    axs.plot([0, lim], [0, lim], color=INK2, lw=0.6, ls=(0, (3, 2)))
+    axs.set_xlim(0, lim)
+    axs.set_ylim(0, lim)
+    axs.set_aspect("equal")
+    axs.set_xlabel("gauges (Thiessen), mm d$^{-1}$", fontsize=7)
+    axs.set_ylabel("ERA5, mm d$^{-1}$", fontsize=7)
+    panel(axs, "b")
+    for a in (ax, axs):
+        a.spines[["top", "right"]].set_visible(False)
+        a.tick_params(labelsize=6.5, length=2)
+        a.grid(color=GRID, lw=0.4)
+        a.set_axisbelow(True)
+    save(fig, out, "fig21_rain_check.pdf")
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -1510,6 +1565,7 @@ def main() -> int:
         fig_dq_means,
         fig_dq_hourly_event,
         fig_gauge,
+        fig_rain_check,
     ]
     for f in figs:
         if not only or f.__name__ in only:

@@ -59,3 +59,16 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   sequential script (scratchpad `era5_seq.sh`) is still waiting. Remaining 2023 months could be
   fetched through the time-series product (not yet done; user to decide).
 - Next: ANA rain gauges for a forcing check; X4 bounds for small catchments; D004 calibration.
+
+## 2026-12-01 — approvals "todos aprovados": 2023 ERA5, rain check, X4 from tc
+- ERA5 2023-02-01..2024-02-01 via the time-series product (one request, seconds). The standard
+  queue still holds Feb 2023 (job 67b265be); a blanket cancel of CDS jobs was blocked by the
+  auto-mode classifier, so it was left queued; the scratchpad sequential script may still be
+  waiting and is harmless (existing targets are skipped by design only for GRIB names).
+- Rain check (D014 addendum): ERA5 is 19 % below the gauges at Parque Ribeira 2018.
+- X4 bounds from Kirpich tc (D002 addendum); full pilot `discharge_pilot_v1` run
+  (Sep 2023–Jan 2024 analysis, 300 members): bay total median 78 (71–94) m3/s vs Delft 150.8.
+- Report: 32 pages; Section 7 updated (tc rule, full period), 7.3 rain check (Fig. 21) and X4
+  table (Table 8). `make_figures.py`/`make_tables.py` regenerate everything.
+- Next: calibration (D004) with X2 free at Parque Ribeira; impervious component; INEA data
+  (needs approval); independent review before declaring any phase complete.

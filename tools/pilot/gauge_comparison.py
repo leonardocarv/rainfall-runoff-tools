@@ -46,6 +46,7 @@ from rainfall_runoff.forcing.pet import (  # noqa: E402
 )
 from rainfall_runoff.forcing.weights import area_weights  # noqa: E402
 from rainfall_runoff.models.gr4h import mass_balance_residual, run_gr4h  # noqa: E402
+from rainfall_runoff.terrain.flowpath import kirpich_tc_hours, longest_flow_path  # noqa: E402
 
 # WhiteboxTools D8 pointer codes -> (drow, dcol) of the receiving cell
 WBT_D8 = {
@@ -124,6 +125,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--x1", type=float, nargs=2, default=(100.0, 1200.0))
     ap.add_argument("--x3", type=float, nargs=2, default=(20.0, 300.0))
     ap.add_argument("--x4-hours", type=float, nargs=2, default=(1.1 * 24, 2.9 * 24))
+    ap.add_argument(
+        "--x4-tc-factors",
+        type=float,
+        nargs=2,
+        default=None,
+        help="X4 bounds as factors of the Kirpich time of concentration (overrides --x4-hours)",
+    )
     ap.add_argument("--seed", type=int, default=20261201)
     a = ap.parse_args(argv)
 
@@ -148,6 +156,14 @@ def main(argv: list[str] | None = None) -> int:
     area = float(mask.sum() * cell_km2)
     acc_area = float(acc[r0, c0] * cell_km2)
     lab = mask.astype(np.int16)
+    with rasterio.open(tdir / "dem_conditioned.tif") as src:
+        fp = longest_flow_path(pointer, src.read(1), (r0, c0), abs(tr.a))
+    tc_h = kirpich_tc_hours(fp.length_m, fp.slope)
+    x4_bounds = (
+        (max(a.x4_tc_factors[0] * tc_h, 0.6), a.x4_tc_factors[1] * tc_h)
+        if a.x4_tc_factors
+        else tuple(a.x4_hours)
+    )
     prof.update(dtype="int16", nodata=0, compress="deflate")
     with rasterio.open(out / "gauge_catchment.tif", "w", **prof) as dst:
         dst.write(lab, 1)
@@ -175,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     u = dp.lhs(a.members, rng)
     x1 = np.exp(np.log(a.x1[0]) + u[:, 0] * (np.log(a.x1[1]) - np.log(a.x1[0])))
     x3 = np.exp(np.log(a.x3[0]) + u[:, 1] * (np.log(a.x3[1]) - np.log(a.x3[0])))
-    x4 = a.x4_hours[0] + u[:, 2] * (a.x4_hours[1] - a.x4_hours[0])
+    x4 = x4_bounds[0] + u[:, 2] * (x4_bounds[1] - x4_bounds[0])
     res = run_gr4h(p_c, e_c, x1, 0.0, x3, x4)
     resid = mass_balance_residual(p_c, res)
     q = res.q * area / 3.6  # (T, M) m3/s, hourly mean over each interval
@@ -224,6 +240,11 @@ def main(argv: list[str] | None = None) -> int:
         "delineated_area_km2": area,
         "accumulation_area_km2": acc_area,
         "area_ratio_model_to_ana": area / a.ana_area_km2,
+        "longest_flow_path": {"length_m": fp.length_m, "drop_m": fp.drop_m},
+        "kirpich_tc_hours": tc_h,
+        "x4_bounds_hours": list(x4_bounds),
+        "ae_mm_median": float(np.median(res.ae[keep].sum(axis=0))),
+        "et0_mm": float(e_c[keep].sum()),
         "params": {
             kk: (str(v) if isinstance(v, Path) else v) for kk, v in vars(a).items() if kk != "obs"
         },

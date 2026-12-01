@@ -36,3 +36,14 @@ Recorded as **approved: GR4H as the core model structure (hourly)**.
 - Not explicitly approved, so still pending: the HBV-type comparison and the impervious-area component.
 - Equations: GR4J (Perrin et al. 2003) with the hourly adaptation of the GR4H reference implementation (airGR). These are supplementary sources, not in the user's library; they are used under this approval and are listed for D008 verification.
 - Parameters: not calibrated (no observed discharge). Any result is labelled illustrative.
+
+## Addendum 2026-12-01 — X4 bounds from the time of concentration
+Approval: user 2026-12-01 "todos aprovados" (proposals: shorten the X4 range for small
+catchments; ANA rain-gauge check; remaining 2023 ERA5 via the time-series product).
+Implemented rule (reversible; `--x4-tc-factors 0.5 2`): X4 ~ U(0.5 tc, 2 tc), floor 0.6 h,
+with tc from Kirpich (1940) on the longest D8 flow path and its mean slope over the conditioned
+DEM (`rainfall_runoff.terrain.flowpath`). Kirpich is outside its calibration domain here and is
+an order-of-magnitude rule; citation to verify under D008. Resulting bounds: 0.6–2.6 h (Iriri)
+to 5.4–21.7 h (Caceribu); Parque Ribeira tc 3.6 h. At Parque Ribeira 2018 the 1-day delay of
+the 26–70 h range disappears (best lag 0, r 0.61); NSE/KGE barely change (volume dominates).
+The full pilot `discharge_pilot_v1` (2023-09 to 2024-01, 300 members) uses this rule.
