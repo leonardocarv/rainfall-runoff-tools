@@ -13,4 +13,5 @@ Approved so far: D001 (source), D006, D009, D010, D011; provisionally D003, D005
 | D009 | Data access and storage budget | approved | docs/decisions/2026-11-30_D009_data-access-storage.md ; raw ≤15 GB, processed ≤15 GB, cache ≤10 GB, ceiling 40 GB | user 2026-11-30: "Aprovado" |
 | D010 | Repository housekeeping / first commit | approved | docs/decisions/2026-11-30_D010_repo-housekeeping.md ; branch phase0-audit, user commit pattern, zip ignored | user 2026-11-30: "Pode deixar em uma branch separada…" |
 | D011 | Terrain native-resolution threshold ≤30 m | approved | docs/decisions/2026-11-30_D011_terrain-resolution-threshold.md ; supersedes ≤15 m | user 2026-11-30: "Vamos relaxar o D001, use até 30m" |
+| D012 | Terrain engine, grid and conditioning | proposed | docs/decisions/2026-11-30_D012_terrain-engine-conditioning.md ; rec: WhiteboxTools, EPSG:32723 30 m derived grid, least-cost breach + bay mask | pending |
 For each decision create a dated record under `docs/decisions/` with context, alternatives, citations, tradeoffs, affected files, rollback, explicit user approval quote/date and status. Never overwrite history; supersede by new record.

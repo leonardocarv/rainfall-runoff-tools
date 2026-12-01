@@ -1,0 +1,50 @@
+# D012 — Terrain engine, grid and DEM conditioning (Phase 2)
+- Date proposed: 2026-11-30
+- Status: **proposed** (no user approval recorded)
+- Evidence: docs/audit/PHASE2_TERRAIN_INPUTS.md; conda-forge metadata checked 2026-11-30 (no installation).
+
+Citations marked [S] are supplementary literature outside the user's library. They have not been catalogued and must be verified before use (D008 is still pending).
+
+## Context
+- **Base DEM:** ANADEM v1 (D001), in geographic WGS 84 at ~29.8 × 27.7 m.
+- **Bay:** about 0 m in the DEM, not nodata.
+- **Lowlands:** Baixada Fluminense and the Guapimirim mangroves are very flat, and many rivers are canalised.
+- **Outlets:** 14 Delft river cells (D005) at the bay edge.
+- **Spec baseline:** D8 flow directions, flow accumulation in m², nested incremental basins, and diffuse coastal drainage represented explicitly.
+
+## A. Engine (conda-forge, Python 3.12 builds available)
+| Option | Version / licence | Strengths | Weaknesses |
+|---|---|---|---|
+| A1 WhiteboxTools | 2.4.0, MIT | One binary called through a subprocess; least-cost breaching, fill, stream burning, D8/D∞/FD8, pour-point snapping, watersheds, subbasins, stream order | External binary (version must be pinned); file-based workflow |
+| A2 pysheds | 0.5, GPL-3.0-or-later | Pure Python/numba, in-memory, D8/D∞/MFD, pit/depression fill, flat resolution, catchment per outlet | GPL; fewer conditioning options (no least-cost breach) |
+| A3 TauDEM | 5.3.8, GPL-3.0-only | MPI, robust on large grids, D8/D∞, threshold streams | GPL; separate executables; fill only |
+| A4 richdem | 2.4.3, GPL-3.0-only | Priority-flood fill/breach, flat resolution | No outlet-based delineation; GPL |
+
+Licence note: the project licence is not yet defined. Importing a GPL Python library (A2, A4) may impose GPL terms on distribution. Calling an executable (A1 MIT, A3 GPL) through a subprocess is the less entangled option. To be checked with the user.
+
+## B. Working grid
+- **B1:** keep the native geographic grid and compute cell areas per row (geodesic). No resampling, but some tools assume square projected cells.
+- **B2:** reproject once to EPSG:32723 at 30 m with bilinear interpolation. This is a derived grid at spacing ≥ native, documented as reprojected, **never called native**. Metric areas and lengths work in every tool.
+
+## C. Conditioning
+| Option | Description | Risk |
+|---|---|---|
+| C1 | Fill only (priority-flood [S] Barnes et al. 2014) | Large artificial flats in the Baixada and mangroves |
+| C2 | Least-cost breaching with fill of residual pits ([S] Lindsay 2016) | Can cut through real ridges if unconstrained |
+| C3 | C2 + burning of official hydrography (IBGE BC25 1:25,000) | Needs a separate source approval and download; misaligned lines burn wrong channels |
+| Bay mask (with any option) | Estuary polygon cells set as the drainage sink. Narrow canalised reaches (width below a threshold) are either (i) removed from the mask so that rivers reach the bay at the Delft cells, or (ii) kept as tidal water | (ii) moves outlets inland, away from the Delft boundary cells |
+| Flats | Gradient towards lower terrain ([S] Garbrecht & Martz 1997), or the engine's built-in method | — |
+
+## Lead recommendation (not adopted)
+- **Engine:** A1 WhiteboxTools 2.4.0, pinned in the lock.
+- **Grid:** B2.
+- **Conditioning:** C2 plus the bay mask with option (i), removing reaches narrower than about 100 m. Then D8 baseline with a comparison against D∞ on a sub-area.
+- **C3 (burning):** only after the IBGE BC25 source is approved separately. I would ask for that approval next, because canalised rivers in the Baixada are the main risk.
+
+To be proposed later, with evidence from the pilot (not set now):
+- drainage threshold area (sensitivity runs);
+- maximum outlet snapping distance;
+- acceptance checks (area closure, divides off the bounding-box edge, comparison with BC25/BHO).
+
+## Approval
+pending — approval cannot be inferred from silence.

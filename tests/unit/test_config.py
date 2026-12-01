@@ -18,7 +18,8 @@ def test_guanabara_example_is_valid_with_pending_decisions(repo_root):
     assert cfg.storage is not None and cfg.storage.ceiling_gb == 40
     pending = cfg.pending_fields()
     assert cfg.terrain.source == "anadem_v1"
-    for field in ("region.estuary_polygon", "terrain.conditioning_method", "model.type"):
+    assert cfg.resolve(cfg.region.estuary_polygon).is_file()
+    for field in ("terrain.conditioning_method", "model.type"):
         assert field in pending
     assert cfg.resolve(cfg.paths.raw) == repo_root / "data" / "raw"
     assert cfg.forcing.provider == "era5" and cfg.forcing.forecast_provider == "gfs"

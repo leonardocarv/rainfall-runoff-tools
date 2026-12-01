@@ -1,6 +1,6 @@
 case_id: guanabara
 region:
-  estuary_polygon: null # required verified input
+  estuary_polygon: guanabara/estuary_delft3d_ldb.geojson # from Delft .ldb (docs/audit/PHASE2_TERRAIN_INPUTS.md)
   outlet_inventory: guanabara/outlets_delft3d.csv # Delft3D model cells, unverified mouths (D005)
   projected_crs: EPSG:32723 # D007 provisional, as Delft model D018
 terrain:
