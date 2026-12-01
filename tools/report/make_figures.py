@@ -1538,6 +1538,70 @@ def fig_rain_check(ctx: Ctx, out: Path) -> None:
     save(fig, out, "fig21_rain_check.pdf")
 
 
+CALIB_RUN = os.environ.get("RRT_CALIB_RUN", "calib_59240000")
+
+
+def fig_calibration(ctx: Ctx, out: Path) -> None:
+    """Split-sample calibration at one gauge (D004): calibration vs validation."""
+    import matplotlib.dates as mdates
+
+    run = ROOT / "runs" / CALIB_RUN
+    if not (run / "daily_split.csv").exists():
+        print("skip fig22 (no calibration run)")
+        return
+    with open(run / "daily_split.csv", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))[1:]
+    d = np.array([r[0] for r in rows], dtype="datetime64[D]")
+    per = np.array([r[1] for r in rows])
+    obs, best, lo, hi = (np.array([float(r[i]) for r in rows]) for i in range(2, 6))
+    col = COLOR.get("rio_guapi_macacu", SLOT[0])
+    fig = plt.figure(figsize=(7.0, 5.2))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.3, 1], hspace=0.33, wspace=0.25)
+    ax = fig.add_subplot(gs[0, :])
+    # gaps between observed days are left as gaps (missing data are not zero)
+    full = np.arange(d[0], d[-1] + 1)
+    pos = np.searchsorted(d, full)
+    have = (pos < d.size) & (d[np.minimum(pos, d.size - 1)] == full)
+
+    def on_full(v: np.ndarray) -> np.ndarray:
+        x = np.full(full.size, np.nan)
+        x[have] = v[pos[have]]
+        return x
+
+    vstart = d[per == "val"][0]
+    ax.axvspan(vstart, d[-1], color="#f2f2f2", lw=0, zorder=0)
+    ax.fill_between(full, on_full(lo), on_full(hi), color=col, alpha=0.3, lw=0, step="mid")
+    ax.plot(full, on_full(best), color=col, lw=0.8, drawstyle="steps-mid", label="calibrated")
+    ax.plot(full, on_full(obs), color=INK, lw=0.7, drawstyle="steps-mid", label="observed (ANA)")
+    ax.set_yscale("log")
+    ax.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+    ax.xaxis.set_major_locator(mdates.YearLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+    ax.set_xlim(full[0], full[-1])
+    ax.text(0.30, 0.95, "calibration", transform=ax.transAxes, fontsize=7, color=INK2, ha="center")
+    ax.text(0.80, 0.95, "validation", transform=ax.transAxes, fontsize=7, color=INK2, ha="center")
+    ax.legend(loc="lower left", fontsize=6.5, ncol=2, frameon=False)
+    panel(ax, "a")
+    for j, tag in enumerate(("cal", "val")):
+        a2 = fig.add_subplot(gs[1, j])
+        m = per == tag
+        ex = (np.arange(1, m.sum() + 1) - 0.44) / (m.sum() + 0.12) * 100
+        a2.plot(ex, -np.sort(-best[m]), color=col, lw=1.0)
+        a2.plot(ex, -np.sort(-obs[m]), color=INK, lw=1.0)
+        a2.set_yscale("log")
+        a2.set_xlabel("exceedance, %", fontsize=7)
+        if j == 0:
+            a2.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+        a2.set_title("calibration" if tag == "cal" else "validation", fontsize=7, color=INK2)
+        panel(a2, "bc"[j])
+    for a3 in fig.axes:
+        a3.spines[["top", "right"]].set_visible(False)
+        a3.tick_params(labelsize=6.5, length=2)
+        a3.grid(axis="y", color=GRID, lw=0.4)
+        a3.set_axisbelow(True)
+    save(fig, out, "fig22_calibration.pdf")
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -1566,6 +1630,7 @@ def main() -> int:
         fig_dq_hourly_event,
         fig_gauge,
         fig_rain_check,
+        fig_calibration,
     ]
     for f in figs:
         if not only or f.__name__ in only:

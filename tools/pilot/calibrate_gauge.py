@@ -1,0 +1,248 @@
+"""Calibrate GR4H (X2 free) at one gauge with a split-sample test (D004, D014).
+
+Usage (inside the project env):
+    python tools/pilot/calibrate_gauge.py TERRAIN_RUN OUT_NAME CODE LAT LON
+        --obs FILE.json [...] [--start 2013-01-01T00 --cal 2014-01-01 2016-12-31
+        --val 2017-01-01 2018-12-30]
+
+Design
+ * one continuous hourly simulation from --start (the first year is warm-up only);
+ * objective: KGE of daily discharge (local day, UTC-3) over the calibration days
+   with an observation; missing days are excluded, never zero;
+ * optimiser: scipy differential evolution, vectorised over the population
+   (every population is one ensemble run of GR4H), fixed seed;
+ * parameter space: X1 10-3000 mm (log), X2 -2..1 mm/h, X3 5-1000 mm (log),
+   X4 0.6-48 h;
+ * every evaluated parameter set is stored; the "behavioural" set is all sets
+   with calibration KGE within 0.05 of the best, used as an uncertainty band;
+ * validation: the same parameters on the later, independent period.
+
+The validation period is never seen by the optimiser.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import rasterio
+from scipy.optimize import differential_evolution
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "pilot"))
+import discharge_pilot as dp  # noqa: E402
+from gauge_comparison import kge, nse, read_ana_daily, upstream_mask  # noqa: E402
+
+from rainfall_runoff.forcing.pet import (  # noqa: E402
+    et0_hourly,
+    net_radiation_era5,
+    saturation_vapour_pressure,
+    wind_2m,
+)
+from rainfall_runoff.forcing.weights import area_weights  # noqa: E402
+from rainfall_runoff.models.gr4h import mass_balance_residual, run_gr4h  # noqa: E402
+
+BOUNDS = [(np.log(10.0), np.log(3000.0)), (-2.0, 1.0), (np.log(5.0), np.log(1000.0)), (0.6, 48.0)]
+NAMES = ["X1_mm", "X2_mm_per_h", "X3_mm", "X4_h"]
+
+
+def to_params(z: np.ndarray) -> tuple[np.ndarray, ...]:
+    z = np.atleast_2d(z)
+    return np.exp(z[:, 0]), z[:, 1], np.exp(z[:, 2]), z[:, 3]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("terrain_run")
+    ap.add_argument("out_name")
+    ap.add_argument("code")
+    ap.add_argument("lat", type=float)
+    ap.add_argument("lon", type=float)
+    ap.add_argument("--obs", type=Path, nargs="+", required=True)
+    ap.add_argument("--start", default="2013-01-01T00")
+    ap.add_argument("--end", default="2018-12-31T23")
+    ap.add_argument("--cal", nargs=2, default=("2014-01-01", "2016-12-31"))
+    ap.add_argument("--val", nargs=2, default=("2017-01-01", "2018-12-30"))
+    ap.add_argument("--utc-offset-hours", type=int, default=-3)
+    ap.add_argument("--snap-cells", type=int, default=3)
+    ap.add_argument("--popsize", type=int, default=12)
+    ap.add_argument("--maxiter", type=int, default=60)
+    ap.add_argument("--seed", type=int, default=20261201)
+    a = ap.parse_args(argv)
+
+    out = ROOT / "runs" / a.out_name
+    out.mkdir(parents=True, exist_ok=True)
+    tdir = ROOT / "data" / "processed" / a.terrain_run
+    with rasterio.open(tdir / "d8_pointer.tif") as src:
+        pointer, tr, crs = src.read(1), src.transform, src.crs
+    with rasterio.open(tdir / "d8_accum_cells.tif") as src:
+        acc = src.read(1)
+    from pyproj import Transformer
+
+    x, y = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform(a.lon, a.lat)
+    r, c = rasterio.transform.rowcol(tr, x, y)
+    k = a.snap_cells
+    win = acc[r - k : r + k + 1, c - k : c + k + 1]
+    dr, dc = np.unravel_index(int(np.argmax(win)), win.shape)
+    mask = upstream_mask(pointer, r - k + int(dr), c - k + int(dc))
+    area = float(mask.sum() * abs(tr.a * tr.e) / 1e6)
+
+    fc = dp.hourly_forcing(np.datetime64(a.start), np.datetime64(a.end))
+    ends = fc["ends"]
+    tp_mm = fc["tp"] * 1000.0
+    if np.any(tp_mm < -1e-3):
+        raise SystemExit("negative precipitation beyond 0.001 mm after de-accumulation")
+    tp_mm = np.clip(tp_mm, 0.0, None)
+    ssrd, strd = fc["ssrd"] / 1e6, fc["strd"] / 1e6
+    t_c = fc["t2m"] - 273.15
+    et0 = et0_hourly(
+        t_c,
+        saturation_vapour_pressure(fc["d2m"] - 273.15),
+        wind_2m(np.hypot(fc["u10"], fc["v10"])),
+        net_radiation_era5(ssrd, strd, t_c),
+        fc["sp"] / 1000.0,
+        ssrd > 0,
+    )
+    w = area_weights(mask.astype(np.int16), tuple(tr)[:6], str(crs), fc["lat"], fc["lon"], [1])
+    p_c = np.einsum("tij,kij->tk", tp_mm, w)[:, 0]
+    e_c = np.clip(np.einsum("tij,kij->tk", et0, w)[:, 0], 0.0, None)
+
+    # day index of each hourly interval (local day of the interval start)
+    day = (ends - np.timedelta64(1, "h") + np.timedelta64(a.utc_offset_hours, "h")).astype(
+        "datetime64[D]"
+    )
+    obs_all = read_ana_daily(a.obs)
+
+    def period(d0: str, d1: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        days, idx, obs = [], [], []
+        for d in np.arange(np.datetime64(d0), np.datetime64(d1) + 1):
+            sel = np.nonzero(day == d)[0]
+            if sel.size == 24 and str(d) in obs_all:
+                days.append(d)
+                idx.append(sel)
+                obs.append(obs_all[str(d)])
+        return np.array(days), np.array(idx), np.array(obs)
+
+    cal_d, cal_i, cal_o = period(*a.cal)
+    val_d, val_i, val_o = period(*a.val)
+    last = int(max(cal_i.max(), val_i.max())) + 1
+    p_run, e_run = p_c[:last], e_c[:last]
+
+    def daily(q_h: np.ndarray, idx: np.ndarray) -> np.ndarray:
+        return np.asarray(q_h[idx].mean(axis=1))  # (D, M)
+
+    history: list[np.ndarray] = []
+    scores: list[np.ndarray] = []
+
+    def objective(zt: np.ndarray) -> np.ndarray:
+        z = zt.T  # (S, 4)
+        x1, x2, x3, x4 = to_params(z)
+        q = run_gr4h(p_run, e_run, x1, x2, x3, x4).q * area / 3.6
+        f = kge(daily(q, cal_i), cal_o)
+        f = np.where(np.isfinite(f), f, -1e3)
+        history.append(z.copy())
+        scores.append(f.copy())
+        return -f
+
+    res = differential_evolution(
+        objective,
+        BOUNDS,
+        popsize=a.popsize,
+        maxiter=a.maxiter,
+        seed=a.seed,
+        vectorized=True,
+        updating="deferred",
+        polish=False,
+        tol=1e-4,
+    )
+    allz = np.concatenate(history)
+    alls = np.concatenate(scores)
+    best_z = allz[int(np.argmax(alls))]
+    behav = allz[alls >= alls.max() - 0.05]
+    if behav.shape[0] > 300:  # keep a reproducible subset for the band
+        rng = np.random.default_rng(a.seed)
+        behav = np.vstack([best_z, behav[rng.choice(behav.shape[0], 299, replace=False)]])
+    ens = np.vstack([best_z, behav])
+    x1, x2, x3, x4 = to_params(ens)
+    run = run_gr4h(p_run, e_run, x1, x2, x3, x4)
+    resid = mass_balance_residual(p_run, run)
+    q = run.q * area / 3.6
+
+    def metrics(qd: np.ndarray, o: np.ndarray) -> dict[str, float]:
+        b = qd[:, :1]
+        eps = 0.01 * o.mean()
+        return {
+            "NSE": float(nse(b, o)[0]),
+            "NSE_log": float(nse(np.log(b + eps), np.log(o + eps))[0]),
+            "KGE": float(kge(b, o)[0]),
+            "bias_pct": float(100 * (b.mean() / o.mean() - 1)),
+            "r": float(np.corrcoef(b[:, 0], o)[0, 1]),
+            "band_10_90_coverage": float(
+                np.mean((o >= np.percentile(qd, 10, 1)) & (o <= np.percentile(qd, 90, 1)))
+            ),
+            "KGE_behavioural_p10_p90": [
+                float(v) for v in np.percentile(kge(qd[:, 1:], o), [10, 90])
+            ],
+        }
+
+    q_cal, q_val = daily(q, cal_i), daily(q, val_i)
+    exch_mm_yr = float(run.exchange[:, 0].sum() / (last / 8766.0))
+    summary: dict[str, Any] = {
+        "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "status": "CALIBRATED at one gauge (split-sample); validation period not seen by optimiser",
+        "gauge": a.code,
+        "area_km2": area,
+        "periods": {
+            "start": a.start,
+            "calibration": list(a.cal),
+            "validation": list(a.val),
+            "cal_days": int(cal_d.size),
+            "val_days": int(val_d.size),
+        },
+        "optimiser": {
+            "method": "scipy differential_evolution (vectorised, deferred updating)",
+            "popsize": a.popsize,
+            "maxiter": a.maxiter,
+            "seed": a.seed,
+            "evaluations": int(alls.size),
+            "converged": bool(res.success),
+            "message": str(res.message),
+        },
+        "bounds": {
+            n: ([float(np.exp(b[0])), float(np.exp(b[1]))] if i in (0, 2) else list(b))
+            for i, (n, b) in enumerate(zip(NAMES, BOUNDS, strict=True))
+        },
+        "best_params": {n: float(v[0]) for n, v in zip(NAMES, to_params(best_z), strict=True)},
+        "behavioural_sets": int(ens.shape[0] - 1),
+        "behavioural_ranges": {
+            n: [float(v[1:].min()), float(v[1:].max())]
+            for n, v in zip(NAMES, (x1, x2, x3, x4), strict=True)
+        },
+        "calibration": metrics(q_cal, cal_o),
+        "validation": metrics(q_val, val_o),
+        "best_exchange_mm_per_year": exch_mm_yr,
+        "mass_balance_abs_max_mm": float(np.abs(resid).max()),
+        "accumulated_negatives_rounded_to_zero": fc.get("rounded_to_zero", {}),
+        "obs_mean_m3s": {"cal": float(cal_o.mean()), "val": float(val_o.mean())},
+    }
+    with open(out / "daily_split.csv", "w", encoding="utf-8") as fh:
+        fh.write("local_day,period,obs_m3s,sim_best,sim_p10,sim_p90\n")
+        for tag, dd, qd, o in (("cal", cal_d, q_cal, cal_o), ("val", val_d, q_val, val_o)):
+            lo, hi = np.percentile(qd[:, 1:], [10, 90], axis=1)
+            for i, d in enumerate(dd):
+                fh.write(f"{d},{tag},{o[i]:.4f},{qd[i, 0]:.4f},{lo[i]:.4f},{hi[i]:.4f}\n")
+    np.save(out / "evaluated_params.npy", np.column_stack([np.column_stack(to_params(allz)), alls]))
+    (out / "summary.json").write_text(json.dumps(summary, indent=1), "utf-8")
+    print(json.dumps(summary, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

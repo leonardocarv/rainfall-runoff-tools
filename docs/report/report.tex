@@ -128,7 +128,9 @@ not fall on the channel. At Parque Ribeira (Macacu, 2018) the uncalibrated ensem
 order of magnitude but overestimates the annual volume by about \SI{36}{\percent} (median), is
 about one day late and underestimates dry-season baseflow (KGE of the median \(0.21\)). ERA5
 rainfall is about 19\,\% \emph{below} the ANA rain gauges, so the volume excess has another cause.
-Bounding $X_4$ by the time of concentration removes the delay.
+Bounding $X_4$ by the time of concentration removes the delay. Calibrated with $X_2$ free
+(2014–2016), the model reaches KGE \cbValKGE{} in the independent validation years (2017–2018);
+the remaining errors point to the forcing (Section~\ref{sec:calib}).
 \item \textbf{Not validated.} One gauge-year evaluated against an uncalibrated model is not a
 validation. The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await
 approval.
@@ -1105,11 +1107,88 @@ $X_4$ range & hours & NSE & KGE & Bias (\%) & $r_0$ & best shift\\
 These results point to calibration against observations (D004), with the exchange term $X_2$
 free, before any absolute use of the discharges.
 
+\subsection{Calibration at Parque Ribeira (split sample)}
+\label{sec:calib}
+
+\begin{keybox}{Design}
+Calibration on 2014–2016 and validation on 2017–2018, which the optimiser never sees
+(D004, approved 2026-12-01). One continuous hourly run from 2013 (warm-up year). This is
+one gauge: the parameters are not yet transferable to the other catchments.
+\end{keybox}
+
+\paragraph{Set-up.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Data:} ANA daily discharge at 59240000 (consistency level 2) for 2013–2018; ERA5 from
+the time-series product for 2013–2016 and as before for 2017–2018. One night-time solar
+radiation value of $-1.9$\,J\,m$^{-2}$ (2016-10-10 00\,UTC, \cbRadZero{} grid cells) is set to
+zero and counted.
+\item \textbf{Objective:} KGE of daily discharge on the local day. Missing days are excluded.
+\item \textbf{Parameters:} $X_1$ 10–3000\,mm and $X_3$ 5–1000\,mm (log scale), $X_2$ from $-2$ to
+1\,mm\,h$^{-1}$, $X_4$ 0.6–48\,h.
+\item \textbf{Optimiser:} differential evolution (SciPy, fixed seed), \cbEvals{} evaluations. All
+parameter sets within 0.05 of the best calibration KGE (\cbBehav) form the uncertainty band.
+\end{itemize}
+
+\paragraph{Results.} Best set: $X_1 = \cbXone$\,mm, $X_2 = \cbXtwo$\,mm\,h$^{-1}$,
+$X_3 = \cbXthree$\,mm, $X_4 = \cbXfour$\,h. With these values the exchange term removes
+\cbExch\,mm per year (negative: water leaves the catchment). Ranges in the uncertainty set:
+$X_1$ \cbXoneR\,mm, $X_2$ \cbXtwoR\,mm\,h$^{-1}$, $X_3$ \cbXthreeR\,mm, $X_4$ \cbXfourR\,h.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Split-sample scores at Parque Ribeira, best parameter set (daily). Coverage: share of
+days with the observation inside the 10–90\,\% band of the uncertainty set.}
+\label{tab:calib}
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+Period & years & days & NSE & NSE (log) & KGE & Bias (\%) & $r$ & coverage (\%)\\
+\midrule
+\inputtab{tables/tab_calib.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig22_calibration.pdf}
+\caption{Split-sample calibration at Parque Ribeira. (a) Daily discharge, log scale: observed
+(black), best calibrated set (line) and 10–90\,\% band of the uncertainty set; grey background:
+validation period. Gaps are days without observation. (b, c) Flow-duration curves for the
+calibration and validation periods.}
+\label{fig:calib}
+\end{figure}
+
+\paragraph{Reading of the results.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Gain over the uncalibrated ensemble.} Validation KGE \cbValKGE{} (calibration
+\cbCalKGE), against 0.21 for the median of the uncalibrated ensemble in 2018. The validation
+score is close to the calibration score, so the fit is not tied to the calibration years.
+\item \textbf{Still weak at the daily scale.} NSE stays low (validation \cbValNSE) and the
+logarithmic NSE is negative: peaks and low flows are both poorly reproduced. The validation volume
+bias is \cbValBias\,\%.
+\item \textbf{Exchange.} $X_2$ is negative but removes only about 40–70\,mm per year, a few per cent
+of the runoff. It does not close the gap found in Section~\ref{sec:gauge}.
+\item \textbf{Year-to-year volumes.} ERA5 gives almost the same rainfall in 2015 and 2016 (about
+\SI{2190}{mm}), while the observed runoff is about 630\,mm in 2015 and 1470\,mm in 2016 (from
+the days observed). No parameter set can reproduce that contrast: either the forcing misses the
+difference between the two years, or the observations changed (for example a new rating curve).
+The ANA rain gauges and the rating-curve history (\code{HidroSerieCurvaDescarga}) are the next
+checks.
+\item \textbf{Identifiability.} The best $X_4$ sits at its lower bound (0.6\,h), and the
+uncertainty set spans 0.6–39\,h: daily data cannot constrain an hourly time base. The 10–90\,\%
+band of the uncertainty set covers only 8–13\,\% of the days, so parameter uncertainty alone is
+far too narrow to describe the real error.
+\end{itemize}
+Before transferring parameters to other catchments (regionalisation, D004), the forcing error has
+to be addressed, for example with gauge-adjusted rainfall, and the observations of 2015–2016
+checked.
+
 % ------------------------------------------------------------------ 8
 \section{Limitations and open issues}
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{Validation.} One gauge (Parque Ribeira, 2018) has been compared with the
-uncalibrated model (Section~\ref{sec:gauge}). HidroWeb has no discharge for these rivers in 2023,
+\item \textbf{Validation.} One gauge (Parque Ribeira) has been compared with the uncalibrated
+model (2018, Section~\ref{sec:gauge}) and calibrated with a split-sample test (2014–2016 /
+2017–2018, Section~\ref{sec:calib}). One gauge does not validate the bay inflows. HidroWeb has no discharge for these rivers in 2023,
 and INEA gauges have no discharge series there. No result here may be called validated.
 \item \textbf{Terrain.}
   \begin{itemize}
@@ -1135,7 +1214,6 @@ succeeded unchanged on rerun. The pilot retries once and logs each retry.
 and smooths convective rainfall. At Parque Ribeira in 2018 it is about 19\,\% below the ANA rain
 gauges, with more wet days and weaker heavy days. Bias correction is not applied (D003). The ERA5 box mean in
 Fig.~\ref{fig:era5} is not the basin-weighted forcing; that is used in Section~\ref{sec:discharge}.
-weighting are not yet decided.
 \end{itemize}
 
 % ------------------------------------------------------------------ 8
@@ -1158,7 +1236,8 @@ pending:
   \end{itemize}
 \item Extend the observations: INEA discharge for recent years (new source, needs approval), the
 other gauges of Table~\ref{tab:gaugeareas}, and consisted rain-gauge data.
-\item Calibrate (D004) with $X_2$ free, starting at Parque Ribeira.
+\item Check the 2015–2016 contrast at Parque Ribeira (rain gauges, rating-curve history), then
+decide on gauge-adjusted rainfall before regionalisation (D004).
 \item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
 operational repository.
 \end{enumerate}

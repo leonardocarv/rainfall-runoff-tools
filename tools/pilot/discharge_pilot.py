@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "report"))
 import make_figures as mf  # noqa: E402
 
-from rainfall_runoff.forcing.accumulation import deaccumulate  # noqa: E402
+from rainfall_runoff.forcing.accumulation import AccumulationFlag, deaccumulate  # noqa: E402
 from rainfall_runoff.forcing.pet import (  # noqa: E402
     et0_hourly,
     net_radiation_era5,
@@ -57,6 +57,10 @@ ERA5_DIR = ROOT / "data" / "raw" / "era5" / "hourly_8var"
 # Same ERA5 values from the time-series product (verified identical for Jan 2023, D014)
 ERA5_TS_DIR = ROOT / "data" / "raw" / "era5" / "timeseries_8var"
 ACCUM = ("tp", "ssrd", "strd")
+# Negative 1-h totals within these magnitudes are encoding noise, set to 0 and counted
+# (ERA5 has e.g. SSRD = -1.9 J m-2 at night on 2016-10-10 00 UTC). Precipitation keeps
+# 0 here; its rounding-level negatives are handled and reported downstream.
+NEG_TOLERANCE = {"tp": 0.0, "ssrd": 10.0, "strd": 10.0}
 INST = ("t2m", "d2m", "u10", "v10", "sp")
 GRIB_SHORT = {"t2m": "2t", "d2m": "2d", "u10": "10u", "v10": "10v"}  # GRIB shortName
 
@@ -131,9 +135,13 @@ def hourly_forcing(t0: np.datetime64, t1: np.datetime64) -> dict[str, Any]:
             missing = np.setdiff1d(ends, vt)
             raise SystemExit(f"{v}: {missing.size} interval(s) missing, e.g. {missing[:3]}")
         vt, arr = vt[sel], arr[sel]
-        res = deaccumulate(vt - np.timedelta64(1, "h"), vt, arr)
-        if np.any(res.flag != 0):
-            raise SystemExit(f"{v}: de-accumulation flags present ({int((res.flag != 0).sum())})")
+        res = deaccumulate(
+            vt - np.timedelta64(1, "h"), vt, arr, negative_tolerance=NEG_TOLERANCE[v]
+        )
+        hard = (res.flag != 0) & (res.flag != int(AccumulationFlag.ROUNDED))
+        if np.any(hard):
+            raise SystemExit(f"{v}: de-accumulation flags present ({int(hard.sum())})")
+        out.setdefault("rounded_to_zero", {})[v] = int((res.flag != 0).sum())
         out[v] = res.depth
         out["lat"], out["lon"] = lat, lon
     for v in INST:

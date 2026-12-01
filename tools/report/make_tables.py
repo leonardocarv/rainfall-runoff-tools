@@ -183,6 +183,47 @@ def gauge_tables(out: Path) -> None:
             rcMin=th(min(v["gauge"]["total_mm"] for v in r["per_gauge"].values())),
             rcMax=th(max(v["gauge"]["total_mm"] for v in r["per_gauge"].values())),
         )
+    # split-sample calibration (D004)
+    cf = ROOT / "runs" / os.environ.get("RRT_CALIB_RUN", "calib_59240000") / "summary.json"
+    if cf.exists():
+        cb = json.loads(cf.read_text("utf-8"))
+        lines = []
+        for tag, label in (("calibration", "Calibration"), ("validation", "Validation")):
+            m = cb[tag]
+            days = cb["periods"]["cal_days" if tag == "calibration" else "val_days"]
+            span = cb["periods"]["calibration" if tag == "calibration" else "validation"]
+            vals = [
+                f"{m['NSE']:.2f}",
+                f"{m['NSE_log']:.2f}",
+                f"{m['KGE']:.2f}",
+                f"{m['bias_pct']:+.0f}",
+                f"{m['r']:.2f}",
+                f"{100 * m['band_10_90_coverage']:.0f}",
+            ]
+            vals = [v.replace("-", "−") for v in vals]
+            lines.append(
+                f"{label} & {span[0][:4]}–{span[1][:4]} & {days} & " + " & ".join(vals) + r" \\"
+            )
+        (out / "tab_calib.tex").write_text("\n".join(lines) + "\n", "utf-8")
+        bp, br = cb["best_params"], cb["behavioural_ranges"]
+        mac.update(
+            cbXone=f"{bp['X1_mm']:.0f}",
+            cbXtwo=f"{bp['X2_mm_per_h']:.3f}".replace("-", "−"),
+            cbXthree=f"{bp['X3_mm']:.0f}",
+            cbXfour=f"{bp['X4_h']:.1f}",
+            cbXoneR=f"{br['X1_mm'][0]:.0f}–{br['X1_mm'][1]:.0f}",
+            cbXtwoR=f"{br['X2_mm_per_h'][0]:.3f} to {br['X2_mm_per_h'][1]:.3f}".replace("-", "−"),
+            cbXthreeR=f"{br['X3_mm'][0]:.0f}–{br['X3_mm'][1]:.0f}",
+            cbXfourR=f"{br['X4_h'][0]:.1f}–{br['X4_h'][1]:.1f}",
+            cbExch=f"{cb['best_exchange_mm_per_year']:.0f}".replace("-", "−"),
+            cbEvals=str(cb["optimiser"]["evaluations"]),
+            cbBehav=str(cb["behavioural_sets"]),
+            cbValKGE=f"{cb['validation']['KGE']:.2f}",
+            cbCalKGE=f"{cb['calibration']['KGE']:.2f}",
+            cbValNSE=f"{cb['validation']['NSE']:.2f}".replace("-", "−"),
+            cbValBias=f"{cb['validation']['bias_pct']:+.0f}".replace("-", "−"),
+            cbRadZero=str(cb.get("accumulated_negatives_rounded_to_zero", {}).get("ssrd", 0)),
+        )
     (out / "gauge_macros.tex").write_text(
         "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
     )

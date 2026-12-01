@@ -72,3 +72,11 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   table (Table 8). `make_figures.py`/`make_tables.py` regenerate everything.
 - Next: calibration (D004) with X2 free at Parque Ribeira; impervious component; INEA data
   (needs approval); independent review before declaring any phase complete.
+
+## 2026-12-01 — calibration with X2 free (D004 addendum)
+- Split-sample calibration at Parque Ribeira: validation KGE 0.58 (uncalibrated 0.21), NSE 0.10,
+  bias +10 %. X2 negative but small (−40 to −68 mm/yr). X4 at lower bound (unidentifiable
+  from daily data). 2015 vs 2016 volume contrast not reproducible from ERA5.
+- Report: Section 7.4 (Fig. 22, Table 9); 34 pages.
+- Next: rating-curve history and rain gauges for 2015–2016; gauge-adjusted rainfall proposal;
+  then regionalisation (D004). Independent review still pending.
