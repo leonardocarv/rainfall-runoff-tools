@@ -153,10 +153,12 @@ https://conda.anaconda.org/conda-forge/noarch/pycparser-3.12-pyh5ded981_1.conda#
 https://conda.anaconda.org/conda-forge/noarch/pygments-2.21.0-pyhcf101f3_0.conda#2882dee445dfa45b0c5afce3ffb7730a
 https://conda.anaconda.org/conda-forge/noarch/pyparsing-3.3.3-pyh5ded981_0.conda#8bf43ae1312e9b966063459e04c20fa7
 https://conda.anaconda.org/conda-forge/noarch/python-tzdata-2026.6-pyh5ded981_0.conda#cddcce875e2021c3a5b9dbecffb70d92
+https://conda.anaconda.org/conda-forge/noarch/pytz-2026.6-pyh5ded981_0.conda#9b60b8aadafa78f7581c49a057764e7f
 https://conda.anaconda.org/conda-forge/linux-64/pyyaml-6.0.3-py312h8b7ec3f_4.conda#f1cf4000b5514deb0e9f11f4239f48dc
 https://conda.anaconda.org/conda-forge/noarch/setuptools-84.2.1-pyhe730653_0.conda#d41f95b8f1553165b2cc2f37162dac9c
 https://conda.anaconda.org/conda-forge/noarch/threadpoolctl-3.8.0-pyhc455866_0.conda#a84c9b62a40f5d6f1c07df8117ae770b
 https://conda.anaconda.org/conda-forge/noarch/tomli-2.5.0-pyh5ded981_0.conda#36d6a162326c52d6339c8b606f43932d
+https://conda.anaconda.org/conda-forge/noarch/tqdm-4.70.1-pyhfa0c392_0.conda#ffc91f29264eeb8d3ba96fdc897316c3
 https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda#c70ad746c22219b9700931707482992c
 https://conda.anaconda.org/conda-forge/linux-64/unicodedata2-18.0.0-py312h5cc1888_1.conda#3dd95c2cc5143b79db26aa920f3062cd
 https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyh5ded981_1.conda#8ce0b6bfc873bf2c25b083dd5ee29489
@@ -215,6 +217,9 @@ https://conda.anaconda.org/conda-forge/linux-64/mypy-2.4.1-py312h1b36aeb_0.conda
 https://conda.anaconda.org/conda-forge/linux-64/netcdf4-1.7.5-nompi_py311hd34d2e2_101.conda#1e880f7c0ae0cc84f307d63ae203b93f
 https://conda.anaconda.org/conda-forge/noarch/requests-2.34.2-pyhcf101f3_0.conda#4a85203c1d80c1059086ae860836ffb9
 https://conda.anaconda.org/conda-forge/noarch/folium-1.0.0-pyh5ded981_0.conda#9cfed27846621c006b399bc4d30f1af5
+https://conda.anaconda.org/conda-forge/noarch/multiurl-0.3.10-pyhd8ed1ab_0.conda#d753e099d71153dc26cbe9f90e115d9b
 https://conda.anaconda.org/conda-forge/linux-64/python-eccodes-2.50.0-np2py312h32d774f_0.conda#08026097d586bea5ead7853119ddfd9c
 https://conda.anaconda.org/conda-forge/noarch/cfgrib-0.9.15.1-pyh5ded981_0.conda#d99ba65a7abd916c7af66790c6543716
+https://conda.anaconda.org/conda-forge/noarch/ecmwf-datastores-client-0.6.0-pyhd8ed1ab_0.conda#9e7dc1261a745bd10e3deb26f5baf79a
 https://conda.anaconda.org/conda-forge/noarch/geopandas-1.2.0-pyhd8ed1ab_0.conda#676ee32e43cfbac783986c54ae489949
+https://conda.anaconda.org/conda-forge/noarch/cdsapi-0.7.7-pyh5ded981_0.conda#b96b036de9f4d72d0fd1e5bd46170e4f

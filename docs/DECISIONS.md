@@ -1,8 +1,8 @@
 # Decision log
-Approved so far: D006, D009, D010, D011; provisionally D003, D005, D007 (2026-11-30). Requirements are not approval of proposed implementation details.
+Approved so far: D001 (source), D006, D009, D010, D011; provisionally D003, D005, D007 (2026-11-30). Requirements are not approval of proposed implementation details.
 | ID | Topic | Status | Evidence / alternatives | Approval |
 |---|---|---|---|---|
-| D001 | Terrain source and conditioning | proposed (threshold D011; 1″ accepted; source to confirm) | docs/decisions/2026-11-30_D001_terrain-source.md | pending |
+| D001 | Terrain source and conditioning | approved source: ANADEM v1 (RJ25 comparison only); conditioning pending | docs/decisions/2026-11-30_D001_terrain-source.md | user 2026-11-30: "Yes to both" |
 | D002 | Model structure and timestep | proposed | docs/decisions/2026-11-30_D002_model-structure.md | pending |
 | D003 | Forcing products, PET and bias correction | approved provisional (ERA5 hindcast, GFS forecast, no bias correction; PET pending) | docs/decisions/2026-11-30_D003_forcing.md | user 2026-11-30: "Iguais ao do modelo delft, por enquanto" |
 | D004 | Calibration and ungauged strategy | proposed | docs/decisions/2026-11-30_D004_calibration-regionalisation.md | pending |

@@ -1,5 +1,12 @@
 """Fetch selected internal 512x512 tiles of a remote tiled GeoTIFF by HTTP range (no resampling)."""
-import struct, sys, json, hashlib, os, urllib.request, datetime, zlib
+import datetime
+import hashlib
+import json
+import os
+import struct
+import sys
+import urllib.request
+
 url, outdir, lon0, lon1, lat0, lat1 = sys.argv[1], sys.argv[2], *map(float, sys.argv[3:7])
 def rng(a, n):
     r = urllib.request.Request(url, headers={'Range': f'bytes={a}-{a+n-1}', 'User-Agent': 'rainfall-runoff-tools-audit'})

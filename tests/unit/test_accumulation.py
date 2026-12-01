@@ -184,3 +184,22 @@ def test_bad_tolerance_rejected(tol):
 def test_scalar_totals_rejected():
     with pytest.raises(ValueError):
         deaccumulate([T0], [T0 + H], 1.0)
+
+
+def test_era5_grib_encoding_06_18_bases_one_hour_steps():
+    # As observed in a real ERA5 GRIB (docs/audit/FORCING_SAMPLE_ERA5.md): base times
+    # 06 and 18 UTC, startStep n-1 -> endStep n for n = 1..12, stepType accum.
+    bases = [T0 - 6 * H + k * 12 * H for k in range(4)]  # 18 UTC prev day, 06, 18, 06
+    starts, ends = [], []
+    for b in bases:
+        for n in range(1, 13):
+            starts.append(b + (n - 1) * H)
+            ends.append(b + n * H)
+    rng = np.random.default_rng(0)
+    vals = rng.gamma(0.3, 2.0, size=len(ends))
+    r = deaccumulate(np.array(starts), np.array(ends), vals)
+    np.testing.assert_allclose(r.depth, vals)  # each record is its own 1 h window
+    assert _contiguous(r) and np.all(r.interval_end - r.interval_start == H)
+    # The record valid at 00 UTC covers 23-00 UTC of the previous day.
+    i = int(np.where(r.interval_end == T0)[0][0])
+    assert r.interval_start[i] == T0 - H

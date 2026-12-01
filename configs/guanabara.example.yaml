@@ -5,7 +5,7 @@ region:
   projected_crs: EPSG:32723 # D007 provisional, as Delft model D018
 terrain:
   max_native_pixel_size_m: 30 # D011 approved 2026-11-30 (was 15)
-  source: null
+  source: anadem_v1 # D001 approved 2026-11-30 (RJ25 for comparison only)
   conditioning_method: null
 forcing:
   provider: era5 # hindcast; D003 provisional, as Delft model D053
