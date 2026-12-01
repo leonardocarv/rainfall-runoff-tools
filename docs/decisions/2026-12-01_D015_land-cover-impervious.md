@@ -40,3 +40,16 @@ parameter. Implementation and tests pending.
 1. Which fraction to use: GHSL, WorldCover, or a range spanning both as an uncertain parameter.
 2. Model formulation: e.g. a directly connected impervious fraction f_imp = c × built fraction
    routed without the production store, c calibrated or bounded from literature.
+
+## Implementation (2026-12-01)
+`src/rainfall_runoff/models/impervious.py::run_gr4h_impervious` wraps GR4H: pervious part
+(1 - f) unchanged; impervious part loses min(P, E) per hour and routes max(P - E, 0) through
+UH1 with the same X4; no exchange, no depression storage. Area-weighted stores keep
+`mass_balance_residual` valid. Tests: `tests/unit/test_impervious.py` (f = 0 equals GR4H,
+mass balance, volume and timing, invalid f).
+Pilot option `discharge_pilot.py --impervious runs/impervious_v1/summary.json` (f drawn per
+member, uniform between GHSL and WorldCover of each catchment, separate RNG stream).
+Run `discharge_pilot_v2_imp` (Sep 2023–Jan 2024, 300 members): bay total median 93 (86–107)
+m3/s against 78 (71–94) without; Canal do Cunha 0.59 → 1.83, São João de Meriti 1.65 → 4.50,
+Sarapuí 1.33 → 3.29, Iguaçu 7.0 → 10.3 m3/s; Guapi-Macacu unchanged. No urban discharge
+gauge is available yet to check this (INEA Acari starts in 2024, level only).

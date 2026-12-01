@@ -51,6 +51,7 @@ from rainfall_runoff.forcing.pet import (  # noqa: E402
 )
 from rainfall_runoff.forcing.weights import area_weights  # noqa: E402
 from rainfall_runoff.models.gr4h import mass_balance_residual, run_gr4h  # noqa: E402
+from rainfall_runoff.models.impervious import run_gr4h_impervious  # noqa: E402
 from rainfall_runoff.terrain.flowpath import kirpich_tc_hours, longest_flow_path  # noqa: E402
 
 ERA5_DIR = ROOT / "data" / "raw" / "era5" / "hourly_8var"
@@ -181,6 +182,14 @@ def main(argv: list[str] | None = None) -> int:
         help="per-catchment X4 bounds as factors of the Kirpich time of concentration",
     )
     ap.add_argument("--seed", type=int, default=20261201)
+    ap.add_argument(
+        "--impervious",
+        type=Path,
+        default=None,
+        help="summary.json of tools/pilot/impervious_fraction.py on this run's labels: "
+        "directly connected impervious fraction per member drawn uniformly between the GHSL "
+        "and WorldCover built fractions of each catchment (D015)",
+    )
     a = ap.parse_args(argv)
 
     out = ROOT / "runs" / a.out_name
@@ -249,7 +258,23 @@ def main(argv: list[str] | None = None) -> int:
     x4_all = (lo4[:, None] + u[None, :, 2] * (hi4 - lo4)[:, None]).reshape(-1)
     P = np.repeat(p_c, nm, axis=1)  # (T, nk*nm), catchment-major
     E = np.repeat(e_c, nm, axis=1)
-    res = run_gr4h(P, E, np.tile(x1, nk), 0.0, np.tile(x3, nk), x4_all)
+    f_info: dict[str, Any] = {}
+    if a.impervious is None:
+        res = run_gr4h(P, E, np.tile(x1, nk), 0.0, np.tile(x3, nk), x4_all)
+    else:
+        imp = json.loads(a.impervious.read_text())["per_label"]
+        v = np.random.default_rng(a.seed + 1).random(nm)  # separate stream: LHS unchanged
+        f_all = np.empty((nk, nm))
+        for i, k in enumerate(ids):
+            row = imp[str(ctx.num[k])]
+            if abs(row["area_km2"] - area_km2[i]) > 0.01:
+                raise SystemExit(f"impervious labels do not match this run ({k})")
+            lo_f, hi_f = sorted((row["ghsl_built_fraction"], row["worldcover_built_fraction"]))
+            f_all[i] = lo_f + v * (hi_f - lo_f)
+            f_info[k] = [lo_f, hi_f]
+        res = run_gr4h_impervious(
+            P, E, np.tile(x1, nk), 0.0, np.tile(x3, nk), x4_all, f_all.reshape(-1)
+        )
     resid = mass_balance_residual(P, res)
     q_mm = res.q.reshape(len(ends), nk, nm)
     q_m3s = q_mm * area_km2[None, :, None] / 3.6
@@ -285,7 +310,10 @@ def main(argv: list[str] | None = None) -> int:
         "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "status": "ILLUSTRATIVE, UNCALIBRATED; not validated",
         "terrain_run": a.terrain_run,
-        "params": {k: (list(v) if isinstance(v, tuple) else v) for k, v in vars(a).items()},
+        "params": {
+            k: (list(v) if isinstance(v, tuple) else str(v) if isinstance(v, Path) else v)
+            for k, v in vars(a).items()
+        },
         "period": {
             "start_interval_end": str(ends[0]),
             "end_interval_end": str(ends[-1]),
@@ -318,6 +346,7 @@ def main(argv: list[str] | None = None) -> int:
             "analysis_days": ndays,
             "kirpich_tc_hours": tc_h[k],
             "x4_bounds_hours": [float(lo4[i]), float(hi4[i])],
+            "impervious_fraction_bounds": f_info.get(k),
         }
     (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k not in ("weights_cells",)}, indent=1))
