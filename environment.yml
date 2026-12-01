@@ -34,5 +34,7 @@ dependencies:
   - ruff
   - mypy
   - whitebox_tools=2.4.0  # D012: terrain engine (MIT), called as an executable
+  - gdown=6.5.2  # D004/D016: INEA public Google Drive folders
+  - openpyxl=3.1.5  # read INEA/ANA XLSX inventories
   - cdsapi  # D003: ERA5 (credentials read by cdsapi from the user home, never by the toolkit)
   - pip

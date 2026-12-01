@@ -56,6 +56,109 @@ def to_params(z: np.ndarray) -> tuple[np.ndarray, ...]:
     return np.exp(z[:, 0]), z[:, 1], np.exp(z[:, 2]), z[:, 3]
 
 
+def corrected_rain(
+    a: argparse.Namespace, p_c: np.ndarray, ends: np.ndarray, mask: np.ndarray, tr: Any, crs: Any
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Hourly catchment rainfall after the requested correction (see --rain-mode)."""
+    from pyproj import Transformer
+
+    from rainfall_runoff.forcing import bias
+
+    if not a.rain_gauges:
+        raise SystemExit("--rain-gauges is required for this rain mode")
+    inv = {
+        s["codigoestacao"]: s
+        for s in json.loads((ROOT / "data/raw/ana/inventory_RJ.json").read_text())["items"]
+    }
+    # gauge day: 24 h ending at 07:00 local (10 UTC) of the recorded day (D014 check)
+    gday = (ends - np.timedelta64(11, "h")).astype("datetime64[D]") + np.timedelta64(1, "D")
+    days = np.unique(gday)
+    hidx = np.searchsorted(days, gday)
+    # Thiessen weights over the catchment, renormalised over the gauges reporting each day
+    fw = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    gxy = np.array(
+        [fw.transform(float(inv[c]["Longitude"]), float(inv[c]["Latitude"])) for c in a.rain_gauges]
+    )
+    rows, cols = np.nonzero(mask)
+    x = tr.a * (cols + 0.5) + tr.c
+    y = tr.e * (rows + 0.5) + tr.f
+    near = np.argmin((x[:, None] - gxy[None, :, 0]) ** 2 + (y[:, None] - gxy[None, :, 1]) ** 2, 1)
+    th = np.bincount(near, minlength=len(a.rain_gauges)) / near.size
+    g = np.full((days.size, len(a.rain_gauges)), np.nan)
+    for j, c in enumerate(a.rain_gauges):
+        for f in sorted((ROOT / "data/raw/ana").glob(f"HidroSerieChuva_{c}_*.json")):
+            best: dict[str, tuple[int, dict[str, Any]]] = {}
+            for rec in json.loads(f.read_text())["items"] or []:
+                m = rec["Data_Hora_Dado"][:7]
+                lv = int(rec["Nivel_Consistencia"])
+                if m not in best or lv > best[m][0]:
+                    best[m] = (lv, rec)
+            for m, (_, rec) in best.items():
+                for d in range(1, 32):
+                    v = rec.get(f"Chuva_{d:02d}")
+                    if v in (None, ""):
+                        continue
+                    k = np.searchsorted(days, np.datetime64(f"{m}-{d:02d}"))
+                    if k < days.size and str(days[k]) == f"{m}-{d:02d}":
+                        g[k, j] = float(v)
+    have = np.isfinite(g)
+    wsum = (have * th[None, :]).sum(1)
+    gauge_daily = np.where(
+        wsum > 0, np.nansum(g * th[None, :], 1) / np.where(wsum > 0, wsum, 1), np.nan
+    )
+    complete = np.bincount(hidx, minlength=days.size) == 24
+    era_daily = np.bincount(hidx, weights=p_c, minlength=days.size)
+    era_daily = np.where(complete, era_daily, np.nan)
+    fit = (days >= np.datetime64(a.cal[0])) & (days <= np.datetime64(a.cal[1]))
+    info: dict[str, Any] = {
+        "mode": a.rain_mode,
+        "gauges": list(a.rain_gauges),
+        "thiessen_weights": [float(v) for v in th],
+        "fit_period": list(a.cal),
+        "gauge_day_convention": "24 h ending 07:00 local (10 UTC) of the recorded day",
+    }
+    if a.rain_mode == "gauges":
+        use = np.isfinite(gauge_daily) & complete
+        new_daily = np.where(use, gauge_daily, era_daily)
+        out = bias.disaggregate(np.nan_to_num(new_daily), p_c, hidx)
+        out = np.where(use[hidx], out, p_c)  # days without any gauge keep ERA5 (counted)
+        info["days_without_gauges_kept_era5"] = int((~use & complete).sum())
+    elif a.rain_mode == "monthly":
+        mon = days.astype("datetime64[M]").astype(int) % 12 + 1
+        sel = fit & complete
+        f = bias.monthly_factors(era_daily[sel], gauge_daily[sel], mon[sel])
+        out = p_c * f[mon[hidx] - 1]
+        info["monthly_factors"] = [float(v) for v in f]
+    else:  # seasonal empirical quantile mapping (ONDJFM / AMJJAS)
+        mon = days.astype("datetime64[M]").astype(int) % 12 + 1
+        wet = np.isin(mon, (10, 11, 12, 1, 2, 3))
+        new_daily = np.full(days.size, np.nan)
+        info["qm_tables"] = {}
+        for name, season in (("ONDJFM", wet), ("AMJJAS", ~wet)):
+            tab = bias.fit_quantile_map(
+                era_daily[fit & season & complete], gauge_daily[fit & season & complete]
+            )
+            new_daily[season] = bias.apply_quantile_map(era_daily[season], tab)
+            info["qm_tables"][name] = {
+                "model_p50_p90_p99": [
+                    float(np.interp(q, np.linspace(0, 1, tab[0].size), tab[0]))
+                    for q in (0.5, 0.9, 0.99)
+                ],
+                "gauge_p50_p90_p99": [
+                    float(np.interp(q, np.linspace(0, 1, tab[1].size), tab[1]))
+                    for q in (0.5, 0.9, 0.99)
+                ],
+            }
+        raw = np.bincount(hidx, weights=p_c, minlength=days.size)
+        new_daily = np.where(complete, new_daily, raw)  # partial edge days: unchanged
+        out = bias.rescale_hourly(p_c, hidx, raw, new_daily)
+    if not np.all(np.isfinite(out)):
+        raise SystemExit("corrected rainfall has missing values")
+    info["total_mm_raw"] = float(p_c.sum())
+    info["total_mm_corrected"] = float(out.sum())
+    return np.asarray(out), info
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -75,6 +178,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--popsize", type=int, default=12)
     ap.add_argument("--maxiter", type=int, default=60)
     ap.add_argument("--seed", type=int, default=20261201)
+    ap.add_argument(
+        "--rain-mode",
+        choices=("era5", "monthly", "qm", "gauges"),
+        default="era5",
+        help="era5: as delivered; monthly / qm: ERA5 corrected with factors or seasonal "
+        "quantile mapping fitted on the calibration years only; gauges: daily Thiessen gauge "
+        "rainfall with the ERA5 hourly pattern (hindcast reference)",
+    )
+    ap.add_argument("--rain-gauges", nargs="*", default=[])
     a = ap.parse_args(argv)
 
     out = ROOT / "runs" / a.out_name
@@ -113,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
     w = area_weights(mask.astype(np.int16), tuple(tr)[:6], str(crs), fc["lat"], fc["lon"], [1])
     p_c = np.einsum("tij,kij->tk", tp_mm, w)[:, 0]
     e_c = np.clip(np.einsum("tij,kij->tk", et0, w)[:, 0], 0.0, None)
+    rain_info: dict[str, Any] = {"mode": a.rain_mode}
+    if a.rain_mode != "era5":
+        p_c, rain_info = corrected_rain(a, p_c, ends, mask, tr, crs)
 
     # day index of each hourly interval (local day of the interval start)
     day = (ends - np.timedelta64(1, "h") + np.timedelta64(a.utc_offset_hours, "h")).astype(
@@ -122,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def period(d0: str, d1: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         days, idx, obs = [], [], []
-        for d in np.arange(np.datetime64(d0), np.datetime64(d1) + 1):
+        for d in np.arange(np.datetime64(d0), np.datetime64(d1) + np.timedelta64(1, "D")):
             sel = np.nonzero(day == d)[0]
             if sel.size == 24 and str(d) in obs_all:
                 days.append(d)
@@ -230,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         "best_exchange_mm_per_year": exch_mm_yr,
         "mass_balance_abs_max_mm": float(np.abs(resid).max()),
         "accumulated_negatives_rounded_to_zero": fc.get("rounded_to_zero", {}),
+        "rain": rain_info,
         "obs_mean_m3s": {"cal": float(cal_o.mean()), "val": float(val_o.mean())},
     }
     with open(out / "daily_split.csv", "w", encoding="utf-8") as fh:
