@@ -1,0 +1,175 @@
+"""Case configuration schema.
+
+A case file describes one estuary. Fields that still await a user decision are
+allowed to be ``null``; :meth:`CaseConfig.pending_fields` lists them so that a
+workflow step can refuse to run until the relevant decision is recorded.
+Relative paths are resolved against the directory of the configuration file.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
+
+# Strictly positive and finite (rejects inf/nan).
+PosFinite = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+ProviderName = Literal["era5", "era5_land", "ifs", "gfs", "wrf"]
+ExportFormat = Literal["csv", "netcdf"]
+
+
+def _default_formats() -> list[ExportFormat]:
+    return ["csv", "netcdf"]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class RegionConfig(_Strict):
+    estuary_polygon: Path | None = None
+    outlet_inventory: Path | None = None
+    projected_crs: str | None = None
+
+    @field_validator("projected_crs")
+    @classmethod
+    def _crs_must_be_projected(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        from pyproj import CRS
+        from pyproj.exceptions import CRSError
+
+        try:
+            crs = CRS.from_user_input(value)
+        except CRSError as exc:
+            raise ValueError(f"unknown CRS {value!r}: {exc}") from None
+        if not crs.is_projected:
+            raise ValueError(f"projected_crs must be a projected CRS, got {crs.name!r}")
+        return value
+
+
+class TerrainConfig(_Strict):
+    max_native_pixel_size_m: PosFinite
+    source: str | None = None
+    conditioning_method: str | None = None
+
+
+class ForcingConfig(_Strict):
+    provider: ProviderName | None = None
+    start_utc: datetime | None = None
+    end_utc: datetime | None = None
+    output_interval_minutes: PositiveInt | None = None
+    bias_correction: str | None = None
+
+    @field_validator("start_utc", "end_utc", mode="before")
+    @classmethod
+    def _no_epoch_numbers(cls, value: Any) -> Any:
+        if isinstance(value, (int, float)) or (isinstance(value, str) and value.strip().isdigit()):
+            raise ValueError("times must be ISO 8601 strings with Z, not epoch numbers")
+        return value
+
+    @field_validator("start_utc", "end_utc")
+    @classmethod
+    def _must_be_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return value
+        if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(None):
+            raise ValueError("times must be timezone-aware UTC (e.g. 2020-01-01T00:00:00Z)")
+        return value
+
+    @model_validator(mode="after")
+    def _ordered(self) -> ForcingConfig:
+        if self.start_utc and self.end_utc and self.end_utc <= self.start_utc:
+            raise ValueError("forcing.end_utc must be after forcing.start_utc")
+        return self
+
+
+class ModelConfig(_Strict):
+    type: str | None = None
+    timestep_minutes: PositiveInt | None = None
+    warmup_days: PositiveInt | None = None
+    parameter_file: Path | None = None
+
+
+class ReferencesConfig(_Strict):
+    library_path: Path
+
+
+class PathsConfig(_Strict):
+    raw: Path
+    processed: Path
+    runs: Path
+    cache: Path | None = None
+
+
+class StorageConfig(_Strict):
+    """Disk budget in GB (10**9 bytes)."""
+
+    raw_gb: PosFinite
+    processed_gb: PosFinite
+    cache_gb: PosFinite
+    ceiling_gb: PosFinite
+    warn_fraction: float = Field(default=0.9, gt=0, le=1, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _within_ceiling(self) -> StorageConfig:
+        if self.raw_gb + self.processed_gb + self.cache_gb > self.ceiling_gb:
+            raise ValueError("storage: raw + processed + cache budgets exceed ceiling_gb")
+        return self
+
+
+class ExportConfig(_Strict):
+    formats: list[ExportFormat] = Field(default_factory=_default_formats)
+    delft3d: bool = False
+    roms: bool = False
+
+
+class CaseConfig(_Strict):
+    case_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    region: RegionConfig
+    terrain: TerrainConfig
+    forcing: ForcingConfig
+    model: ModelConfig
+    references: ReferencesConfig
+    paths: PathsConfig
+    storage: StorageConfig | None = None
+    export: ExportConfig = Field(default_factory=ExportConfig)
+    base_dir: Path = Field(default=Path("."), exclude=True)
+
+    def resolve(self, path: Path) -> Path:
+        """Resolve a configured path relative to the configuration file."""
+        path = path.expanduser()
+        return (path if path.is_absolute() else self.base_dir / path).resolve()
+
+    def pending_fields(self) -> list[str]:
+        """Dotted names of fields still ``null`` (decisions not yet recorded)."""
+        pending: list[str] = []
+        for section in ("region", "terrain", "forcing", "model"):
+            for name, value in getattr(self, section).model_dump().items():
+                if value is None:
+                    pending.append(f"{section}.{name}")
+        if self.storage is None:
+            pending.append("storage")
+        return pending
+
+
+def load_config(path: str | Path) -> CaseConfig:
+    """Load and validate a case configuration file."""
+    path = Path(path)
+    with path.open(encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: configuration must be a mapping")
+    data["base_dir"] = path.resolve().parent
+    return CaseConfig.model_validate(data)

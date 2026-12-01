@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rainfall-runoff-tools"
+version = "0.0.1"
+description = "Portable rainfall-runoff toolkit for estuarine freshwater forcing (skeleton; no hydrological model yet)"
+readme = "README.md"
+requires-python = ">=3.12"
+# Runtime dependencies are provided by the conda environment (environment.yml,
+# conda-linux-64.lock); they are listed here for clarity only.
+dependencies = ["numpy", "pydantic>=2", "pyyaml", "pyproj"]
+
+[project.scripts]
+rrt = "rainfall_runoff.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true

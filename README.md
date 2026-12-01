@@ -10,3 +10,13 @@ cp -rn /tmp/rr-bootstrap/rainfall-runoff-toolkit/. .
 claude
 ```
 Use `/project-audit`, `/reference-review`, `/terrain-workflow`, `/forcing-workflow`, `/hydrology-workflow`, `/validation-workflow`, `/release-review` and `/handoff-update` as appropriate. The slash commands are project skills. No credentials or data are bundled.
+
+## Development (Phase 1b skeleton)
+```bash
+conda create -n rainfall-runoff --file conda-linux-64.lock      # exact environment (linux-64)
+conda run -n rainfall-runoff pip install --no-deps --no-build-isolation -e .
+conda run -n rainfall-runoff python -m pytest -q
+conda run -n rainfall-runoff rrt validate-config configs/guanabara.example.yaml
+conda run -n rainfall-runoff rrt storage configs/guanabara.example.yaml
+```
+Always use the activated environment (or `conda run`). If the env's python is called directly, a `PROJ_DATA` exported by another environment can break CRS lookups. No hydrological model is implemented yet; see `docs/HANDOFF.md` and `docs/DECISIONS.md`.

@@ -19,11 +19,17 @@ model:
   warmup_days: null
   parameter_file: null
 references:
-  library_path: references/library
+  library_path: ../references/library # paths are relative to this file
 paths:
-  raw: data/raw
-  processed: data/processed
-  runs: runs
+  raw: ../data/raw
+  processed: ../data/processed
+  runs: ../runs
+  cache: ../data/cache
+storage: # D009 approved 2026-11-30 (GB = 10**9 bytes)
+  raw_gb: 15
+  processed_gb: 15
+  cache_gb: 10
+  ceiling_gb: 40
 export:
   formats: [csv, netcdf]
   delft3d: false

@@ -1,0 +1,33 @@
+# Second, fully synthetic case: proves the core runs without Guanabara.
+case_id: synthetic-estuary
+region:
+  estuary_polygon: estuary.gpkg
+  outlet_inventory: outlets.csv
+  projected_crs: EPSG:32633
+terrain:
+  max_native_pixel_size_m: 10
+  source: synthetic
+  conditioning_method: none
+forcing:
+  provider: era5
+  start_utc: 2020-01-01T00:00:00Z
+  end_utc: 2020-12-31T23:00:00Z
+  output_interval_minutes: 60
+  bias_correction: none
+model:
+  type: test-double
+  timestep_minutes: 60
+  warmup_days: 365
+  parameter_file: params.yaml
+references:
+  library_path: refs
+paths:
+  raw: work/raw
+  processed: work/processed
+  runs: work/runs
+  cache: work/cache
+storage:
+  raw_gb: 1
+  processed_gb: 1
+  cache_gb: 1
+  ceiling_gb: 3
