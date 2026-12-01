@@ -11,6 +11,8 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[2]
 PROC = ROOT / "data" / "processed"
 CFG = ROOT / "configs" / "guanabara"
@@ -95,6 +97,25 @@ def discharge_tables(out: Path, inv: list[dict[str, str]]) -> None:
         "dqNegEtMm": f"{s['et0_negative_total_mm']:.1f}",
         "dqTinyP": str(s["precip_tiny_negatives_set_to_zero"]),
     }
+    short = per["analysis_hours"] < 24 * 60
+    t_start = np.datetime64(per["start_interval_end"][:13])
+    warm_h = int((np.datetime64(per["warmup_end"]) - t_start).astype("timedelta64[h]").astype(int))
+    warm_days = round(warm_h / 24)
+    mac["dqRunNote"] = (
+        r"\textbf{Preliminary run.} When this version was compiled, only "
+        + per["start_interval_end"][:7]
+        + " of the requested ERA5 period was available. The warm-up is only "
+        + f"{warm_days} days, so the stores are not spun up, and the numbers below will "
+        + "change with the full period."
+        if short
+        else ""
+    )
+    ev = out.parent / "figures" / "hourly_event.json"
+    if ev.exists():
+        e = json.loads(ev.read_text("utf-8"))
+        mac["dqEvStart"] = e["start"][:10]
+        mac["dqEvEnd"] = e["end"][:10]
+        mac["dqEvPeak"] = e["peak_interval_end_utc"][:13].replace("T", " ") + ":00 UTC"
     (out / "dq_macros.tex").write_text(
         "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
     )

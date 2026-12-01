@@ -1215,6 +1215,18 @@ def _daily(t: np.ndarray, v: np.ndarray, how: str = "mean") -> tuple[np.ndarray,
     return days, np.array([f(v[d == x]) for x in days])
 
 
+def _date_axis(ax: Any, days: np.ndarray) -> None:
+    import matplotlib.dates as mdates
+
+    span = int((days[-1] - days[0]).astype("timedelta64[D]").astype(int))
+    if span <= 70:
+        ax.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, span // 8)))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+    else:
+        ax.xaxis.set_major_locator(mdates.MonthLocator())
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+
+
 def fig_dq_forcing(ctx: Ctx, out: Path) -> None:
     _, _, summ, ft, fc = _dq()
     area = np.array([summ["outlets"][k]["area_km2"] for k in ctx.ids])
@@ -1286,10 +1298,8 @@ def fig_dq_hydrographs(ctx: Ctx, out: Path) -> None:
         ax.spines[["top", "right"]].set_visible(False)
         ax.tick_params(labelsize=6.5, length=2)
         ax.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
-    import matplotlib.dates as mdates
 
-    axs[-1].xaxis.set_major_locator(mdates.MonthLocator())
-    axs[-1].xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    _date_axis(axs[-1], d)
     save(fig, out, "fig16_hydrographs.pdf")
 
 
@@ -1313,10 +1323,8 @@ def fig_dq_total(ctx: Ctx, out: Path) -> None:
     ax.grid(axis="y", color=GRID, lw=0.5)
     ax.set_axisbelow(True)
     ax.tick_params(labelsize=7, length=2)
-    import matplotlib.dates as mdates
 
-    ax.xaxis.set_major_locator(mdates.MonthLocator())
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+    _date_axis(ax, d)
     save(fig, out, "fig17_bay_total.pdf")
 
 
@@ -1350,6 +1358,61 @@ def fig_dq_means(ctx: Ctx, out: Path) -> None:
     save(fig, out, "fig18_mean_discharge.pdf")
 
 
+HOURLY_OUT = MAIN_OUT + ["canal_cunha", "rio_iraja"]
+
+
+def fig_dq_hourly_event(ctx: Ctx, out: Path) -> None:
+    """Hourly discharge around the largest bay-total event of the analysis period."""
+    t, c, _, ft, fc = _dq()
+    peak = t[int(np.argmax(c["bay_total_p50"]))]
+    t0 = peak - np.timedelta64(5 * 24, "h")
+    t1 = peak + np.timedelta64(5 * 24, "h")
+    sel = (t >= t0) & (t <= t1)
+    fsel = (ft >= t0) & (ft <= t1)
+    tt = t[sel] - np.timedelta64(30, "m")  # plot at interval centre
+    fig, axs = plt.subplots(
+        4, 2, figsize=(7.2, 7.0), sharex=True, gridspec_kw=dict(hspace=0.16, wspace=0.18)
+    )
+    for ax, k in zip(axs.T.ravel(), HOURLY_OUT, strict=True):
+        col = COLOR.get(k, "#8a8a8a")
+        lo, me, hi = (c[f"{k}_p{p}"][sel] for p in (10, 50, 90))
+        ax.fill_between(tt, lo, hi, color=col, alpha=0.25, lw=0)
+        ax.plot(tt, me, color=col, lw=1.1)
+        ax.set_ylim(0, hi.max() * 1.55)
+        ax2 = ax.inset_axes([0, 0.7, 1, 0.3], sharex=ax)
+        ax2.bar(
+            ft[fsel] - np.timedelta64(30, "m"),
+            fc[f"{k}_P"][fsel],
+            width=np.timedelta64(50, "m"),
+            color=SEQ_BLUE[2],
+            lw=0,
+        )
+        ax2.invert_yaxis()
+        ax2.axis("off")
+        ax.text(
+            0.01,
+            0.66,
+            f"{ctx.num[k]}  {NAMES[k]}",
+            transform=ax.transAxes,
+            fontsize=7,
+            va="top",
+            color=INK,
+        )
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(labelsize=6.5, length=2)
+    for ax in axs[:, 0]:
+        ax.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+    import matplotlib.dates as mdates
+
+    for ax in axs[-1]:
+        ax.xaxis.set_major_locator(mdates.DayLocator(interval=2))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+    save(fig, out, "fig19_hourly_event.pdf")
+    (out / "hourly_event.json").write_text(
+        json.dumps({"peak_interval_end_utc": str(peak), "start": str(t0), "end": str(t1)})
+    )
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -1375,6 +1438,7 @@ def main() -> int:
         fig_dq_hydrographs,
         fig_dq_total,
         fig_dq_means,
+        fig_dq_hourly_event,
     ]
     for f in figs:
         if not only or f.__name__ in only:

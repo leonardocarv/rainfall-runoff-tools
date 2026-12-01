@@ -748,7 +748,8 @@ The model structure (GR4H, D002), the evapotranspiration method (FAO-56 Penman�
 ERA5) and the basin weighting are approved. The GR4H parameters are \textbf{not calibrated}: no
 observed discharge is available, so they come from trial ranges. The hydrographs below show the
 order of magnitude and timing that the approved chain produces with ERA5 forcing. They are not
-estimates of the real discharge, and nothing in this section is validated.
+estimates of the real discharge, and nothing in this section is validated.\par\smallskip
+\dqRunNote
 \end{keybox}
 
 \subsection{Model and forcing}
@@ -787,7 +788,8 @@ Three properties are enforced:
 \item unit tests cover the unit-hydrograph sums, recessions and mass balance.
 \end{itemize}
 
-\paragraph{Forcing.} ERA5 hourly fields were retrieved for 13 months:
+\paragraph{Forcing.} ERA5 hourly fields were requested for 13 months (January 2023 to
+January 2024):
 \begin{itemize}[leftmargin=1.2em]
 \item precipitation;
 \item 2\,m temperature and dew point;
@@ -837,8 +839,8 @@ are excluded from all statistics.
 
 \subsection{Results}
 Figure~\ref{fig:dqforc} shows the catchment-weighted monthly rainfall and reference
-evapotranspiration. Figure~\ref{fig:dqhyd} shows daily mean discharge for the six largest
-catchments.
+evapotranspiration. Figure~\ref{fig:dqhyd} shows daily mean discharge for six main
+rivers.
 
 For the analysis period, the ensemble median of the total mean inflow to the bay is
 \textbf{\dqTotP\,m$^3$\,s$^{-1}$}, with a 10–90\,\% band of \dqTotLo–\dqTotHi\,m$^3$\,s$^{-1}$
@@ -867,10 +869,30 @@ area-weighted over the 14 catchments. Grey: warm-up period.}
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{figures/fig16_hydrographs.pdf}
-\caption{Illustrative daily mean discharge, uncalibrated GR4H, for the six largest catchments:
+\caption{Illustrative daily mean discharge, uncalibrated GR4H, for the six main rivers:
 ensemble median (line) and 10–90\,\% band. Bars at the top: daily catchment rainfall (inverted).
 Dashed: Delft3D-4 constant inflow (model input, for reference only).}
 \label{fig:dqhyd}
+\end{figure}
+
+Figure~\ref{fig:dqhour} shows the hourly series around the largest event of the analysis period
+(peak of the median bay total at \dqEvPeak). Each catchment responds to the hourly rainfall
+bursts, and the ensemble band widens around the peaks.
+
+The two small urban catchments (Canal do Cunha, Irajá) respond over days, not hours. This comes
+from the $X_4$ range (26–70\,h), which was derived for larger temperate catchments modelled at a
+daily step. Real response times in these canalised urban basins are probably a few hours, so
+their simulated peaks are likely too low and too late. Area-dependent $X_4$ bounds and the
+impervious-area component (pending) are the first candidates to address this.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig19_hourly_event.pdf}
+\caption{Illustrative \emph{hourly} discharge, uncalibrated GR4H, \dqEvStart{} to \dqEvEnd:
+ensemble median (line) and 10–90\,\% band, for the six main rivers (left column, top to
+bottom, and right column, top two) and two small urban catchments (right, bottom). Bars at the
+top: hourly catchment rainfall (inverted).}
+\label{fig:dqhour}
 \end{figure}
 
 \begin{figure}[H]
