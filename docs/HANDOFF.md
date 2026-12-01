@@ -80,3 +80,20 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
 - Report: Section 7.4 (Fig. 22, Table 9); 34 pages.
 - Next: rating-curve history and rain gauges for 2015–2016; gauge-adjusted rainfall proposal;
   then regionalisation (D004). Independent review still pending.
+
+## 2026-12-01 — bias test, INEA data (D016), land cover (D015), 2023 check at INEA gauges
+- Bias-correction test (D003): validation KGE monthly 0.51, QM 0.53, gauges 0.45 vs ERA5 0.58;
+  X2 at its −2 bound in all three; no correction adopted.
+- INEA public Drive (D016): 53 files, 863 MB; daily discharge for 15 gauges in
+  `data/processed/inea_daily_q`. ANA/INEA conflict in 2016 at Parque Ribeira.
+- Land cover (D015): user approved GHSL GHS-BUILT-S + ESA WorldCover instead of MapBiomas.
+  Fetched with `tools/audit/http_fetch.py` (89 MB, CC BY 4.0). Built fractions per outlet with
+  `tools/pilot/impervious_fraction.py` → `runs/impervious_v1` (GHSL roofs only 0.075 overall,
+  WorldCover 0.153; up to 0.36/0.82 in the west). Model formulation still to approve.
+- D004 addendum: calibration without 2016 worse (X1, X2 at bounds); 2023 at CEDAE and Japuíba
+  underestimated by 21–61 % with every parameter set. `gauge_comparison.py` reads INEA CSV and
+  takes `--params-from` (transfer test).
+- Mistake caught: one no-2016 calibration was run with wrong coordinates (0.23 km2 traced); the
+  run was deleted and redone. Tools have no area-ratio guard yet (to add).
+- Next: ERA5 vs INEA 15-min rain in 2023; impervious formulation proposal; report update;
+  independent review still pending. CDS Feb 2023 standard job still queued.

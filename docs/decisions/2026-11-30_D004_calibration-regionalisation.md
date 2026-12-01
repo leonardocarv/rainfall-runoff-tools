@@ -41,3 +41,26 @@ Item 4: ANA HidroWebService credentials are not available now. Evidence from the
 - Tooling: `tools/pilot/calibrate_gauge.py`; ERA5 SSRD −1.9 J m-2 (2016-10-10 00 UTC) rounded
   to zero via an explicit tolerance (10 J m-2) in `discharge_pilot.hourly_forcing`.
 - Status: calibration at one gauge only; regionalisation strategy still pending.
+
+### Addendum 2026-12-01 — 2016 excluded; first checks against INEA in 2023
+- Calibration without 2016 (ANA/INEA conflict, D016): cal 2014–2015 (641 d), val 2017–2018.
+  Run `calib_59240000_no2016`. Best X1 3000 mm and X2 −2.0 mm/h both at bounds; cal KGE 0.37,
+  bias +22 %; val KGE 0.40, NSE 0.34, NSE(log) 0.56, bias −1 %. Worse than with 2016 (val KGE
+  0.58): in the 2014–2015 drought the model cannot remove enough water with ERA5 forcing.
+  Not adopted.
+- INEA daily discharge 2023 (Apr 2023–Jan 2024 after a 3-month warm-up; ERA5 2019–2022 not
+  available, so the initial state is weak). Delineated areas: Barragem da CEDAE 1,075 vs
+  INEA 1,070 km2; Japuíba 255 vs 252 km2.
+
+  | Parameters | CEDAE KGE | CEDAE bias | Japuíba KGE | Japuíba bias |
+  |---|---|---|---|---|
+  | uncalibrated ensemble (pilot ranges, tc X4) | 0.50 | −38 % | 0.55 | −21 % |
+  | transferred, cal 2014–2016 | 0.46 | −42 % | 0.35 | −29 % |
+  | transferred, cal 2014–2015 | 0.06 | −61 % | −0.03 | −53 % |
+
+  Observed runoff at CEDAE 937 mm against 1,400 mm ERA5 rain over the same days (ratio 0.67);
+  the model underestimates with every parameter set, the opposite of Parque Ribeira 2018
+  (+36 %). Simulated peak about one day early at CEDAE (lag −1), on time at Japuíba.
+  Suspects: ERA5 rain deficit in 2023 (to check with INEA 15-min rain gauges), the negative
+  exchange calibrated in 2014–2016 not transferable, and the CEDAE gauge at the Imunana dam
+  (backwater, intake). Regionalisation not attempted until these are understood.

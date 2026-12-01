@@ -78,9 +78,15 @@ def upstream_mask(pointer: np.ndarray, r0: int, c0: int) -> np.ndarray:
 
 
 def read_ana_daily(files: list[Path]) -> dict[str, float]:
-    """Daily discharge from HidroSerieVazao JSON; highest consistency level wins."""
+    """Daily discharge from ANA HidroSerieVazao JSON (highest consistency level wins)
+    or from INEA CSV ``date,discharge_m3s,...`` (tools/audit/inea_daily_discharge.py)."""
     best: dict[str, tuple[int, float]] = {}
     for f in files:
+        if f.suffix == ".csv":
+            for line in f.read_text("utf-8").splitlines()[1:]:
+                day, q = line.split(",")[:2]
+                best.setdefault(day, (0, float(q)))
+            continue
         for rec in json.loads(f.read_text())["items"] or []:
             month = rec["Data_Hora_Dado"][:7]
             level = int(rec["Nivel_Consistencia"])
@@ -133,6 +139,14 @@ def main(argv: list[str] | None = None) -> int:
         help="X4 bounds as factors of the Kirpich time of concentration (overrides --x4-hours)",
     )
     ap.add_argument("--seed", type=int, default=20261201)
+    ap.add_argument(
+        "--params-from",
+        type=Path,
+        default=None,
+        help="evaluated_params.npy of a calibrate_gauge.py run: use its best set plus the "
+        "behavioural sets (KGE within 0.05 of the best, at most 300) instead of the "
+        "uncalibrated hypercube (parameter-transfer test)",
+    )
     a = ap.parse_args(argv)
 
     out = ROOT / "runs" / a.out_name
@@ -188,11 +202,21 @@ def main(argv: list[str] | None = None) -> int:
     e_c = np.clip(e_raw, 0.0, None)
 
     rng = np.random.default_rng(a.seed)
-    u = dp.lhs(a.members, rng)
-    x1 = np.exp(np.log(a.x1[0]) + u[:, 0] * (np.log(a.x1[1]) - np.log(a.x1[0])))
-    x3 = np.exp(np.log(a.x3[0]) + u[:, 1] * (np.log(a.x3[1]) - np.log(a.x3[0])))
-    x4 = x4_bounds[0] + u[:, 2] * (x4_bounds[1] - x4_bounds[0])
-    res = run_gr4h(p_c, e_c, x1, 0.0, x3, x4)
+    if a.params_from is None:
+        u = dp.lhs(a.members, rng)
+        x1 = np.exp(np.log(a.x1[0]) + u[:, 0] * (np.log(a.x1[1]) - np.log(a.x1[0])))
+        x3 = np.exp(np.log(a.x3[0]) + u[:, 1] * (np.log(a.x3[1]) - np.log(a.x3[0])))
+        x4 = x4_bounds[0] + u[:, 2] * (x4_bounds[1] - x4_bounds[0])
+        x2: np.ndarray | float = 0.0
+    else:
+        ev = np.load(a.params_from)  # columns X1, X2 (mm/h), X3, X4 (h), calibration KGE
+        ev = ev[np.argsort(-ev[:, 4], kind="stable")]
+        beh = ev[ev[:, 4] >= ev[0, 4] - 0.05]
+        if beh.shape[0] > 300:
+            beh = np.vstack([beh[:1], beh[1:][rng.choice(beh.shape[0] - 1, 299, replace=False)]])
+        x1, x2, x3, x4 = beh[:, 0], beh[:, 1], beh[:, 2], beh[:, 3]
+        x4_bounds = (float(x4.min()), float(x4.max()))
+    res = run_gr4h(p_c, e_c, x1, x2, x3, x4)
     resid = mass_balance_residual(p_c, res)
     q = res.q * area / 3.6  # (T, M) m3/s, hourly mean over each interval
 
@@ -233,7 +257,12 @@ def main(argv: list[str] | None = None) -> int:
 
     summary: dict[str, Any] = {
         "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "status": "UNCALIBRATED ensemble evaluated against independent observations",
+        "status": (
+            "UNCALIBRATED ensemble evaluated against independent observations"
+            if a.params_from is None
+            else "parameters TRANSFERRED from another gauge's calibration; not fitted here"
+        ),
+        "members": int(np.size(x1)),
         "gauge": {"code": a.code, "lat": a.lat, "lon": a.lon, "ana_area_km2": a.ana_area_km2},
         "pour_point_rowcol": [int(r0), int(c0)],
         "snap_offset_cells": [int(r0 - r), int(c0 - c)],
