@@ -3,6 +3,9 @@
 Usage (inside the project env):
     python tools/audit/era5_fetch_month.py OUT YEAR MONTH N W S E VAR [VAR ...]
 
+MONTH may be ``all`` to fetch the whole year in one CDS request (fewer queue
+entries; the CDS asks clients to request sequentially).
+
 <var> are CDS names, e.g. total_precipitation 2m_temperature. Credentials are
 read by cdsapi from the user's own configuration; this script never reads or
 prints them. The file is written atomically (via .part) and appended to
@@ -33,18 +36,20 @@ SHORT = {
 
 def main(argv: list[str]) -> int:
     out_dir = Path(argv[0])
-    year, month = int(argv[1]), int(argv[2])
+    year = int(argv[1])
+    whole_year = argv[2] == "all"
+    months = list(range(1, 13)) if whole_year else [int(argv[2])]
     north, west, south, east = map(float, argv[3:7])
     variables = argv[7:]
     if not variables:
         raise SystemExit("give at least one variable")
-    days = calendar.monthrange(year, month)[1]
+    last_days = calendar.monthrange(year, months[-1])[1]
     request = {
         "product_type": ["reanalysis"],
         "variable": variables,
         "year": [f"{year}"],
-        "month": [f"{month:02d}"],
-        "day": [f"{d:02d}" for d in range(1, days + 1)],
+        "month": [f"{m:02d}" for m in months],
+        "day": [f"{d:02d}" for d in range(1, 32)],
         "time": [f"{h:02d}:00" for h in range(24)],
         "area": [north, west, south, east],
         "data_format": "grib",
@@ -53,7 +58,8 @@ def main(argv: list[str]) -> int:
     dataset = "reanalysis-era5-single-levels"
     tag = "-".join(SHORT.get(v, v) for v in variables)
     box = f"{north}_{west}_{south}_{east}".replace("-", "m")
-    target = out_dir / f"era5_{tag}_{year}{month:02d}_{box}.grib"
+    period = f"{year}" if whole_year else f"{year}{months[0]:02d}"
+    target = out_dir / f"era5_{tag}_{period}_{box}.grib"
     if target.exists():
         print("exists", target.name)
         return 0
@@ -70,8 +76,8 @@ def main(argv: list[str]) -> int:
         crs="EPSG:4326 (regular 0.25° lat/lon)",
         native_resolution="0.25° (~31 km), hourly",
         time_coverage=(
-            f"{year}-{month:02d}-01T00:00:00Z",
-            f"{year}-{month:02d}-{days:02d}T23:00:00Z",
+            f"{year}-{months[0]:02d}-01T00:00:00Z",
+            f"{year}-{months[-1]:02d}-{last_days:02d}T23:00:00Z",
         ),
     )
     try:
