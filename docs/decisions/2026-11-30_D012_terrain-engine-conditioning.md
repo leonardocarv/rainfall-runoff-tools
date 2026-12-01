@@ -69,3 +69,8 @@ User: "aprovado, Caceribu pelo antigo leito do Macacu". Run v3 (26 burned BC25 n
 
 ## Addendum 2026-12-01: correction
 The run v3 addendum says "26 burned BC25 names"; the correct count is 25 (see docs/audit/PHASE2_TERRAIN_PILOT.md, correction note).
+
+## Addendum 2026-12-01 — freeze
+User 2026-12-01 ("4. ok"): the 10 m burn depth is approved and run `terrain_pilot_v3_b10` is
+frozen as the Phase 2 catchment set. The treatment of the 213 km² without a Delft3D boundary
+remains open.
