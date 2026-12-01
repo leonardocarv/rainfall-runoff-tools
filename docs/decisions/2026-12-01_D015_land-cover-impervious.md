@@ -31,7 +31,12 @@ The two products differ by about a factor of 2: GHSL is a lower bound (roofs onl
 a binary built-up cover including roads and urban open land. Neither is an impervious-surface
 map; neither says which part is hydraulically connected to the drainage network.
 
-## Open (needs approval)
+## Formulation — approved 2026-12-01 (user: "1. ok")
+Directly connected impervious fraction f = c × built fraction, producing direct runoff that
+bypasses the GR4H production store; c spans the GHSL–WorldCover range as an uncertain
+parameter. Implementation and tests pending.
+
+## Original open questions (now answered)
 1. Which fraction to use: GHSL, WorldCover, or a range spanning both as an uncertain parameter.
 2. Model formulation: e.g. a directly connected impervious fraction f_imp = c × built fraction
    routed without the production store, c calibrated or bounded from literature.

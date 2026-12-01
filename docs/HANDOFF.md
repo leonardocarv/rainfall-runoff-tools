@@ -97,3 +97,11 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   run was deleted and redone. Tools have no area-ratio guard yet (to add).
 - Next: ERA5 vs INEA 15-min rain in 2023; impervious formulation proposal; report update;
   independent review still pending. CDS Feb 2023 standard job still queued.
+
+## 2026-12-01 — D015 formulation approved; ERA5 vs INEA rain 2023 (D003 addendum)
+- User: "1. ok" (impervious formulation f = c × built fraction, direct runoff bypassing the
+  production store, c spanning GHSL–WorldCover); implementation pending.
+- Rain check 2023: ERA5 within +7/+11 % of INEA gauges at CEDAE/Japuíba catchments; rain
+  deficit hypothesis rejected. Observed runoff ratios inconsistent across gauges/years.
+- Next: water-balance audit per gauge-year (Q_obs vs gauge P and ET0) for all ANA/INEA gauges;
+  impervious component implementation + tests; report update; independent review pending.
