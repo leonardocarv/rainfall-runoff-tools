@@ -55,8 +55,9 @@ try:
     part.replace(target)
 except Exception as exc:  # record the failure, then re-raise
     part.unlink(missing_ok=True)
+    message = f"{type(exc).__name__}: {exc}"[:500]
     append_manifest(out_dir / "manifest.jsonl",
-                    AssetRecord(**common, status="failed", error=f"{type(exc).__name__}: {exc}"[:500]))
+                    AssetRecord(**common, status="failed", error=message))
     raise
 rec = AssetRecord.from_file(
     target, out_dir, **common, lineage="cdsapi retrieve, GRIB unarchived"
