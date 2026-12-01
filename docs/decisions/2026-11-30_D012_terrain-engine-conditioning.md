@@ -48,3 +48,7 @@ To be proposed later, with evidence from the pilot (not set now):
 
 ## Approval
 pending — approval cannot be inferred from silence.
+
+## Addendum 2026-12-01: project licence
+User, answering "Licença do projeto: MIT, GPL ou ainda indefinida?": "Pode fazer licença indefinida".
+The project licence stays **undefined** (no LICENSE file is added). Consequence for this proposal: keep the licence choice open by not importing GPL Python libraries (A2 pysheds, A4 richdem) into the package; a GPL tool, if ever needed, is called as a separate executable. This favours A1 (MIT) but does not approve D012, which remains **pending**.
