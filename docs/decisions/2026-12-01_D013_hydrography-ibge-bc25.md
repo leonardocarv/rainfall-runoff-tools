@@ -29,3 +29,7 @@ Base: https://geoftp.ibge.gov.br/cartas_e_mapas/bases_cartograficas_continuas/bc
 
 ## Proposed download plan (needs approval)
 Fetch by byte range only these members of the EDGV 3.0 shapefile zip: hid_trecho_drenagem_l, hid_massa_dagua_a, hid_canal_l, hid_foz_maritima_l (all sidecar files), ~116 MB compressed, ~341 MB on disk statewide; verify CRC32 of each member, record sha256 and the source URL in the raw manifest, then clip to the basin bbox in processed data. Within the D009 raw budget (15 GB; current use 59 MB). Alternative: whole shapefile zip (2.05 GB).
+
+## Addendum 2026-12-01: download executed
+User: "Pode seguir" (answering "Autoriza baixar as 4 camadas (~116 MB) como descrito acima?").
+Fetched by byte range with tools/audit/fetch_zip_members_by_range.py: hid_trecho_drenagem_l, hid_massa_dagua_a, hid_canal_l, hid_foz_maritima_l (20 files, 115.9 MB compressed, 340.8 MB on disk), CRC32 verified per member, sha256 in data/raw/ibge_bc25/rj_2018_edgv3.0/fetch_manifest.json. CRS EPSG:4674. Licence still to be checked.

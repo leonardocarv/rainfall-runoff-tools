@@ -57,3 +57,6 @@ The project licence stays **undefined** (no LICENSE file is added). Consequence 
 Question put to the user: D012 as recommended (WhiteboxTools; derived EPSG:32723 30 m grid; least-cost breaching with residual fill; bay as sink; canal reaches narrower than ~100 m removed from the mask, option (i)) — "Aprova assim, ou prefere a opção (ii) para os canais?"
 User: "Canais opção 1, hidrografia pode usar o ibge".
 Recorded as **approved**: A1 WhiteboxTools, B2, C2 + bay mask option (i), D8 baseline with D∞ comparison. The reply chose option (i) between the two offered alternatives ("assim" vs option (ii)); if the user meant only the canal choice, this record is to be corrected. C3 (burning) becomes possible because the IBGE BC25 source was approved in the same reply (D013); the burning method itself (depth, which layers) is still to be proposed with pilot evidence. Not set: drainage threshold, snapping distance, acceptance checks.
+
+## Addendum 2026-12-01: pilot run v1
+whitebox_tools 2.4.0 (conda-forge, py312hc767a74_4) added to environment.yml and the lock (no other package changed). Pilot results and proposals P1–P4 (outlet assignment through the estuary mask, splitting shared mouths, selective BC25 burning, checks) in docs/audit/PHASE2_TERRAIN_PILOT.md; they need approval before run v2.

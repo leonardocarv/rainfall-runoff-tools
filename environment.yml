@@ -9,7 +9,6 @@
 #   conda run -n rainfall-runoff pip install --no-deps --no-build-isolation -e .
 # Always activate the env (or use `conda run -n rainfall-runoff`): calling its
 # python directly keeps PROJ_DATA from base and breaks PROJ/EPSG lookups.
-# The terrain engine is added after the Phase 2 conditioning decision.
 # Data clients follow the approved forcing sources (D003).
 name: rainfall-runoff
 channels:
@@ -34,5 +33,6 @@ dependencies:
   - pytest
   - ruff
   - mypy
+  - whitebox_tools=2.4.0  # D012: terrain engine (MIT), called as an executable
   - cdsapi  # D003: ERA5 (credentials read by cdsapi from the user home, never by the toolkit)
   - pip
