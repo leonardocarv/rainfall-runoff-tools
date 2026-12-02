@@ -105,3 +105,12 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   deficit hypothesis rejected. Observed runoff ratios inconsistent across gauges/years.
 - Next: water-balance audit per gauge-year (Q_obs vs gauge P and ET0) for all ANA/INEA gauges;
   impervious component implementation + tests; report update; independent review pending.
+
+## 2026-12-01 — impervious implemented (D015); telemetry layouts; water-balance audit (D016)
+- `models/impervious.py` + tests; pilot `discharge_pilot_v2_imp`: bay 93 (86–107) m3/s vs 78.
+- INEA telemetry extractor handles 3 layouts; raw rain before 2021 has gross errors (unused).
+- Audit `runs/water_balance_audit`: rain spatial variability not resolved by ERA5 dominates
+  the annual runoff inconsistencies; Parque Ribeira loses water every year; the 2016 anomaly is
+  mostly ERA5 missing a wet year.
+- Next: report update (requested by user after these analyses). Water temperature discussed
+  as a side question; user said "ainda não" (no D017 yet).

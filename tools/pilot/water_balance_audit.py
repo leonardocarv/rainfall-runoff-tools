@@ -7,14 +7,21 @@ For every discharge series (INEA daily CSVs in data/processed/inea_daily_q and A
 59240000 Parque Ribeira) and every calendar year with ERA5 forcing on disk
 (2013-2018, 2023):
  * catchment: pour point = max D8 accumulation within 3 cells of the inventory
-   coordinates, traced on TERRAIN_RUN; delineated area vs the agency area is reported and
-   the year is flagged when the ratio is outside 0.8-1.25;
+   coordinates, traced on TERRAIN_RUN. If the area ratio to the agency area is outside
+   0.8-1.25, the cell within 10 cells whose accumulation is closest to the agency area is
+   used instead and the series is marked "snapped_by_ref_area"; still-outside ratios are
+   flagged. INEA Parque Ribeira (not in the INEA inventory) uses the ANA 59240000 position;
+ * P_era5_mm and ET0_mm: mean over the valid days x days in year (>= 360 valid days);
  * Q_mm: mean observed discharge over the days with data x 365 d / delineated area;
    requires >= 330 observed days, otherwise not computed;
  * P_era5_mm and ET0_mm (FAO-56 PM from ERA5) area-weighted over the catchment;
  * P_gauge_mm: ERA5 annual total x (gauge / ERA5) over the UTC days with gauge data
    (INEA telemetric hourly rain, Thiessen re-weighted per day among gauges within 15 km,
-   at least one inside; requires >= 200 such days); the ratio and days are reported;
+   at least one inside; requires >= 200 such days), ONLY for --gauge-years (default 2023):
+   the raw INEA telemetry before 2021 has gross errors (annual totals of 10^4-10^5 mm,
+   hourly 10^4 mm, near-zero years) and is not used without a quality control. For the
+   Parque Ribeira catchment, 2013-2018 gauge rain comes from the ANA conventional gauges
+   (runs/rain_check_59240000_<year>, Thiessen, 07:00 convention);
  * indicators: runoff ratio Q/P and the residual (P - Q) / ET0, which approximates
    AE/ET0 plus storage change. Values far outside about 0.4-1.1 are hard to reconcile
    with a humid catchment over a full year and point to forcing, rating-curve or area
@@ -78,7 +85,10 @@ def inea_areas() -> dict[str, float]:
 
 
 def forcing_daily(y0: int, y1: int) -> dict[str, Any]:
-    fc = dp.hourly_forcing(np.datetime64(f"{y0}-01-01T00"), np.datetime64(f"{y1}-12-31T23"))
+    try:  # the last day needs the hour ending at 00 UTC of the next year
+        fc = dp.hourly_forcing(np.datetime64(f"{y0}-01-01T00"), np.datetime64(f"{y1 + 1}-01-01T00"))
+    except (SystemExit, ValueError, IndexError):
+        fc = dp.hourly_forcing(np.datetime64(f"{y0}-01-01T00"), np.datetime64(f"{y1}-12-31T23"))
     tp = np.clip(fc["tp"] * 1000.0, 0.0, None)
     ssrd, strd = fc["ssrd"] / 1e6, fc["strd"] / 1e6
     t_c = fc["t2m"] - 273.15
@@ -107,9 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("terrain_run")
     ap.add_argument("out_name")
-    ap.add_argument(
-        "--rain-dir", type=Path, default=ROOT / "data/processed/inea_rain_hourly_2008_2024"
-    )
+    ap.add_argument("--rain-dir", type=Path, default=ROOT / "data/processed/inea_rain_hourly_v2")
+    ap.add_argument("--gauge-years", type=int, nargs="*", default=[2023])
     a = ap.parse_args(argv)
     out = ROOT / "runs" / a.out_name
     out.mkdir(parents=True, exist_ok=True)
@@ -127,6 +136,14 @@ def main(argv: list[str] | None = None) -> int:
     series: list[dict[str, Any]] = []
     for f in sorted((ROOT / "data/processed/inea_daily_q").glob("*.csv")):
         k = norm(f.stem)
+        if k == norm("Parque Ribeira"):
+            pr0 = next(
+                s
+                for s in json.loads((ROOT / "data/raw/ana/inventory_RJ.json").read_text())["items"]
+                if s["codigoestacao"] == "59240000"
+            )
+            coords[k] = (float(pr0["Latitude"]), float(pr0["Longitude"]))
+            areas.setdefault(k, float(pr0["Area_Drenagem"]))
         if k not in coords:
             print("no coordinates:", f.stem)
             continue
@@ -168,9 +185,17 @@ def main(argv: list[str] | None = None) -> int:
         r, c = rasterio.transform.rowcol(tr, x, y)
         win = acc[r - 3 : r + 4, c - 3 : c + 4]
         dr, dc = np.unravel_index(int(np.argmax(win)), win.shape)
-        mask = upstream_mask(pointer, r - 3 + int(dr), c - 3 + int(dc))
+        r0, c0 = r - 3 + int(dr), c - 3 + int(dc)
+        ratio = float(acc[r0, c0] * cell_km2) / s["ref_area"] if s["ref_area"] else None
+        by_ref = False
+        if ratio is not None and not (0.8 <= ratio <= 1.25):
+            win = acc[r - 10 : r + 11, c - 10 : c + 11] * cell_km2
+            dr, dc = np.unravel_index(int(np.argmin(np.abs(win - s["ref_area"]))), win.shape)
+            r0, c0, by_ref = r - 10 + int(dr), c - 10 + int(dc), True
+        mask = upstream_mask(pointer, r0, c0)
         area = float(mask.sum() * cell_km2)
         ratio = area / s["ref_area"] if s["ref_area"] else None
+        pr_catchment = "Parque Ribeira" in s["id"]
         lab = mask.astype(np.int16)
         rows_i, cols_i = np.nonzero(mask)
         cx = tr.a * (cols_i + 0.5) + tr.c
@@ -190,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
             w = area_weights(lab, tuple(tr)[:6], str(crs), b["lat"], b["lon"], [1])[0]
             p_d = np.einsum("dij,ij->d", b["tp"], w)
             e_d = np.einsum("dij,ij->d", b["et0"], w)
-            if near:
+            if near and any(int(str(d)[:4]) in a.gauge_years for d in b["days"]):
                 gd = np.column_stack(
                     [
                         daily(
@@ -211,10 +236,14 @@ def main(argv: list[str] | None = None) -> int:
                     "ref_area_km2": s["ref_area"],
                     "area_ratio": ratio,
                     "area_flag": ratio is None or not (0.8 <= ratio <= 1.25),
+                    "snapped_by_ref_area": by_ref,
                     "q_days": len(qv),
-                    "P_era5_mm": float(p_d[ysel].sum()),
-                    "ET0_mm": float(e_d[ysel].sum()),
                 }
+                ndy = int(ysel.sum())
+                okp = np.isfinite(p_d[ysel])
+                row["era5_days"] = int(okp.sum())
+                row["P_era5_mm"] = float(np.nanmean(p_d[ysel]) * ndy) if okp.sum() >= 360 else None
+                row["ET0_mm"] = float(np.nanmean(e_d[ysel]) * ndy) if okp.sum() >= 360 else None
                 row["Q_mm"] = (
                     float(np.mean(qv)) * 86400 * 365 / (area * 1e6) * 1000
                     if len(qv) >= 330
@@ -222,7 +251,15 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 row["P_gauge_mm"] = row["gauge_to_era5"] = None
                 row["gauge_days"] = 0
-                if near and d2m is not None:
+                if pr_catchment and yr <= 2018 and row["P_era5_mm"] is not None:
+                    rc = ROOT / f"runs/rain_check_59240000_{yr}/summary.json"
+                    if rc.exists():
+                        rcs = json.loads(rc.read_text())
+                        row["gauge_days"] = rcs["days_compared"]
+                        row["gauge_to_era5"] = 1.0 / rcs["ratio_era5_to_gauges"]
+                        row["P_gauge_mm"] = row["P_era5_mm"] * row["gauge_to_era5"]
+                        row["gauge_source"] = "ANA conventional gauges"
+                elif near and d2m is not None and yr in a.gauge_years:
                     gsum = esum = 0.0
                     nd = 0
                     cache: dict[tuple[int, ...], np.ndarray] = {}
@@ -233,19 +270,24 @@ def main(argv: list[str] | None = None) -> int:
                         if av not in cache:
                             nn = np.argmin(d2m[:, list(av)], axis=1)
                             cache[av] = np.bincount(nn, minlength=len(av)) / nn.size
+                        if not np.isfinite(p_d[di]):
+                            continue
                         gsum += float(gd[di, list(av)] @ cache[av])
                         esum += float(p_d[di])
                         nd += 1
                     row["gauge_days"] = nd
-                    if nd >= 200 and esum > 0:
+                    if nd >= 200 and esum > 0 and row["P_era5_mm"] is not None:
                         row["gauge_to_era5"] = gsum / esum
                         row["P_gauge_mm"] = row["P_era5_mm"] * gsum / esum
+                        row["gauge_source"] = "INEA telemetry"
                 for pk in ("era5", "gauge"):
                     p = row[f"P_{pk}_mm"]
                     q = row["Q_mm"]
                     ok = p is not None and q is not None
                     row[f"RR_{pk}"] = q / p if ok else None
-                    row[f"resid_over_ET0_{pk}"] = (p - q) / row["ET0_mm"] if ok else None
+                    row[f"resid_over_ET0_{pk}"] = (
+                        (p - q) / row["ET0_mm"] if ok and row["ET0_mm"] else None
+                    )
                 rows.append(row)
 
     def f(v: Any, n: int = 0) -> str:
@@ -257,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         "area_km2",
         "ref_area_km2",
         "area_ratio",
+        "snapped_by_ref_area",
         "q_days",
         "Q_mm",
         "P_era5_mm",

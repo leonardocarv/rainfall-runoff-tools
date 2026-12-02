@@ -3,7 +3,7 @@
 Usage (inside the project env):
     python tools/pilot/inea_rain_check.py OUT_NAME START_DAY END_DAY CATCHMENT_TIF [...]
 
-  hourly gauge series: data/processed/inea_rain_hourly/<station>.csv
+  hourly gauge series: data/processed/inea_rain_hourly_v2/<station>.csv
       (tools/audit/inea_telemetry_rain.py; INEA corrected rain, UTC hour ending)
   coordinates: INEA inventory 2026 (active and deactivated sheets)
   CATCHMENT_TIF: label rasters (value > 0) for catchment-mean comparisons, e.g.
@@ -39,7 +39,7 @@ import discharge_pilot as dp  # noqa: E402
 from rainfall_runoff.forcing.accumulation import deaccumulate  # noqa: E402
 from rainfall_runoff.forcing.weights import area_weights  # noqa: E402
 
-RAIN_DIR = ROOT / "data/processed/inea_rain_hourly"
+RAIN_DIR = ROOT / "data/processed/inea_rain_hourly_v2"
 INVENTORY = ROOT / "data/raw/inea/Informações Estações/InventarioINEA2026.xlsx"
 NEAR_KM = 15.0
 

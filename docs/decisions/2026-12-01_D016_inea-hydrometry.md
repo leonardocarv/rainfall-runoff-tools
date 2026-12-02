@@ -29,3 +29,29 @@ months (Jan, Feb, Mar, Nov, Dec). ANA 2016 values are consistency level 2, last 
 flow (ANA 5.67/4.29/5.20, INEA 6.00/3.98/4.47), so the wet-season conflict cannot be resolved
 here. Consequence: the "anomalous" 2016 runoff found under D003/D004 may be a data conflict;
 2016 must be flagged or excluded in calibration until resolved (to ask ANA/INEA).
+
+## Addendum 2026-12-01 — telemetric rain extraction and annual water-balance audit
+- `tools/audit/inea_telemetry_rain.py` reads the three sheet layouts (2014–2015 no time zone,
+  taken as UTC-3 up to 2014 and UTC from 2015 per the guide; 2016–2020 "UTC"; 2021+ "GMT"/"GTM"),
+  corrected value when present, else raw (counted) → `data/processed/inea_rain_hourly_v2`
+  (2013–2018, 2023–2024). Four sheets unreadable (Estrada da Conceição 2015–2017, Orindi 2017).
+- Raw telemetric rain before 2021 has gross errors: annual totals of 66,495 and 99,628 mm,
+  hourly values up to 68,158 mm, and near-zero years (Tanguá 2014: 2 mm in 335 days). Not used
+  without a quality control (none approved). 2023 unchanged by the new reading rule.
+- `tools/pilot/water_balance_audit.py` → `runs/water_balance_audit` (indicator (P − Q)/ET0 ≈
+  AE/ET0 + storage change; humid catchment expectation roughly 0.6–1.0):
+  - Parque Ribeira with ANA gauge rain: 1.36 (2013), 1.13 (2015), 1.20 (2016 ANA) or 1.84 (2016
+    INEA), 1.07 (2017), 1.78 (2018): the catchment yields less water than the rain implies in
+    every year (consistent with the negative X2 found in calibration).
+  - The 2016 "anomaly" is mostly a forcing artefact: gauges give 2,857 mm in 2016 vs 1,941 mm
+    in 2015, while ERA5 gives 2,186 vs 2,197 mm. With gauge rain, ANA 2016 (runoff ratio 0.51)
+    fits the other years (0.32–0.46) better than INEA 2016 (0.25). The ANA/INEA conflict stays
+    open, but it no longer explains the calibration problem by itself.
+  - 2018 with ERA5 rain, neighbouring gauges: Duas Barras 0.44, Guapimirim 0.42, Japuíba 0.83,
+    Cachoeiras de Macacu 0.94, Quizanga 1.07, CEDAE 1.12, Tatu 1.10, Soarinho 1.55, Parque
+    Ribeira 1.27. The spread is larger than plausible AE differences: rainfall varies within one
+    ERA5 cell (orography; cf. Japuíba 1,588 vs Quizanga 3,094 mm in 2023).
+  - 2023 with INEA gauge rain: CEDAE 0.55 (Q 1,249 mm, high; 966 mm in 2018 with similar ERA5
+    rain), Cachoeiras de Macacu 0.79, Quizanga 0.89.
+- Area check: Orindí and Reta Nova did not snap within 3 cells (0.1 km2); snapped by agency
+  area within 10 cells (101 and 374 km2), marked in the CSV.

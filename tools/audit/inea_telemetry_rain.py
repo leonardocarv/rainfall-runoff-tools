@@ -7,10 +7,16 @@ INEA_ROOT  data/raw/inea (workbooks in "Telemétricas/", one sheet per year)
 OUT_DIR    one CSV per station: hour_end_utc, rain_mm, rain_raw_mm, records; summary.json
 
 Reading rules
- * header row = the row whose first cell starts with "Data e Hora"; times are GMT
-   (column title; INEA guide: UTC from 2015);
- * rain = "Correção chuva (mm)" (INEA's corrected value), with the raw "Chuva (mm)"
-   kept alongside; non-numeric or negative values are treated as missing;
+ * header row = the first row whose first cell starts with "data" (case and accents
+   ignored). Three layouts exist: 2014-2015 "DATA, CHUVA, CHUVA COLETADA, NIVEL" (no time
+   zone), 2016-2020 "DATA E HORA (UTC), CHUVA(mm), ..., CHUVA CORRIGIDA", 2021+ "Data e
+   Hora (GMT|GTM), Chuva (mm), ..., Correção chuva (mm)";
+ * time zone: UTC when the header says UTC/GMT/GTM ("GTM" is a typo in 2021-2022 sheets);
+   with no zone, the INEA guide rule is applied: local time (taken as UTC-3, daylight saving
+   ignored) up to 2014, UTC from 2015;
+ * rain = the corrected column when it holds a value, otherwise the raw column ("CHUVA
+   COLETADA" is not used); hours using any raw-only record are counted. Non-numeric or
+   negative values are missing;
  * a 15-min value stamped t is taken as the total over (t-15 min, t] (convention not stated
    by INEA; it only shifts rain within the hour) and summed into the hour ending at
    ceil(t to the hour);
@@ -24,11 +30,17 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import openpyxl
+
+
+def norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return " ".join(s.lower().split())
 
 
 def num(v: Any) -> float | None:
@@ -41,35 +53,51 @@ def read_sheet(ws: Any) -> tuple[dict[dt.datetime, tuple[float | None, float | N
     rows = ws.iter_rows(values_only=True)
     hdr: tuple[Any, ...] | None = None
     for r in rows:
-        if r and isinstance(r[0], str) and r[0].startswith("Data e Hora"):
+        if r and isinstance(r[0], str) and norm(r[0]).startswith("data"):
             hdr = r
             break
     if hdr is None:
         return {}, {"error": "no header"}
-    names = [str(h).strip() if h is not None else "" for h in hdr]
-    if "GMT" not in names[0] and "UTC" not in names[0]:
-        return {}, {"error": f"time column not GMT/UTC: {names[0]}"}
+    names = [norm(str(h)) if h is not None else "" for h in hdr]
+    if any(z in names[0] for z in ("utc", "gmt", "gtm")):
+        shift, tz = dt.timedelta(0), "UTC (header)"
+    elif int(ws.title.strip()) <= 2014:
+        shift, tz = dt.timedelta(hours=3), "local, taken as UTC-3 (guide rule, no zone in header)"
+    else:
+        shift, tz = dt.timedelta(0), "UTC (guide rule, no zone in header)"
 
-    def col(prefix: str) -> int | None:
-        return next((i for i, n in enumerate(names) if n.startswith(prefix)), None)
+    def col(*need: str, avoid: tuple[str, ...] = ()) -> int | None:
+        return next(
+            (
+                i
+                for i, n in enumerate(names)
+                if all(w in n for w in need) and not any(w in n for w in avoid)
+            ),
+            None,
+        )
 
-    c_raw, c_cor = col("Chuva"), col("Correção chuva")
-    c_org, c_com = col("Origem Chuva"), col("Comentários Chuva")
+    c_raw = col("chuva", avoid=("corr", "colet", "origem", "coment", "classif"))
+    c_cor = col("chuva", "corr")
+    c_org, c_com = col("origem", "chuva"), col("coment", "chuva")
     if c_raw is None:
-        return {}, {"error": "no rain column"}
+        return {}, {"error": f"no rain column: {names}"}
     rec: dict[dt.datetime, tuple[float | None, float | None]] = {}
     origin: Counter[str] = Counter()
     comments: Counter[str] = Counter()
-    dup = 0
+    dup = n_raw_only = 0
     for r in rows:
         t = r[0] if r else None
         if not isinstance(t, dt.datetime):
             continue
+        t = t + shift
         if t in rec:
             dup += 1
             continue
         raw = num(r[c_raw]) if len(r) > c_raw else None
-        cor = num(r[c_cor]) if c_cor is not None and len(r) > c_cor else raw
+        cor = num(r[c_cor]) if c_cor is not None and len(r) > c_cor else None
+        if cor is None:
+            n_raw_only += raw is not None
+            cor = raw
         rec[t] = (cor, raw)
         if c_org is not None and len(r) > c_org and r[c_org]:
             origin[str(r[c_org]).strip()] += 1
@@ -78,7 +106,9 @@ def read_sheet(ws: Any) -> tuple[dict[dt.datetime, tuple[float | None, float | N
     info = {
         "records": len(rec),
         "duplicates": dup,
+        "time_zone": tz,
         "corrected_column": c_cor is not None,
+        "records_raw_only": n_raw_only,
         "origin": dict(origin),
         "rain_comments": dict(comments.most_common(10)),
     }
