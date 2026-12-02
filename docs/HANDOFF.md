@@ -172,3 +172,11 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   first). 15 supplementary references (bibliographic data verified, full texts not yet read).
 - Awaiting user decision on option(s), on the large-sample dataset download plan (CABra /
   CAMELS-BR / Caravan) and on the PyTorch/NeuralHydrology dependencies. Nothing downloaded.
+
+## 2026-12-02 — D017 deferred
+- User agreed ML is not worthwhile now ("sim, pode ser"): D017 status deferred, with reasons
+  and reopen criteria in the record. Nothing implemented or downloaded.
+- User asked whether the current version can go to production. Answer: not yet — Gate 6
+  (GFS forecast provider, Delft3D export, forecast/hindcast runs, state carryover, fallback,
+  logs) is not implemented; open decisions X2 bounds, nested gauges, screen variant, c < 1;
+  review items M-4..M-12; Gate 7 (clean-environment reproducibility, release review) pending.
