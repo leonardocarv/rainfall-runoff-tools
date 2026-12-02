@@ -159,6 +159,106 @@ def corrected_rain(
     return np.asarray(out), info
 
 
+def inea_rain(
+    a: argparse.Namespace, p_c: np.ndarray, ends: np.ndarray, mask: np.ndarray, tr: Any, crs: Any
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Hourly catchment rainfall from INEA telemetric gauges (rain-mode inea).
+
+    Thiessen weights over the catchment cells are recomputed for every hour from the gauges
+    with a complete hour (missing is never zero); an hour needs at least one gauge inside the
+    catchment, otherwise ERA5 is kept and counted."""
+    from inea_rain_check import NEAR_KM, inventory, norm, read_gauge
+    from pyproj import Transformer
+
+    inv = inventory()
+    excl = {norm(n) for n in a.exclude_gauges}
+    fw = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    rows, cols = np.nonzero(mask)
+    x = tr.a * (cols + 0.5) + tr.c
+    y = tr.e * (rows + 0.5) + tr.f
+    keys = [f"{t}:00" for t in ends.astype("datetime64[h]")]
+    names, series, xy = [], [], []
+    for f in sorted(a.inea_rain_dir.glob("*.csv")):
+        k = norm(f.stem)
+        if k in excl or k not in inv:
+            continue
+        gx, gy = fw.transform(inv[k][1], inv[k][0])
+        if np.sqrt(((x - gx) ** 2 + (y - gy) ** 2).min()) / 1000.0 > NEAR_KM:
+            continue
+        s = read_gauge(f)
+        names.append(f.stem)
+        series.append(np.array([s.get(t, np.nan) for t in keys]))
+        xy.append((gx, gy))
+    if not names:
+        raise SystemExit("no INEA gauge within reach of the catchment")
+    g = np.column_stack(series)  # (T, G)
+    # gross-error screen: a gauge-year (>= 20 % complete hours) whose annualised total is
+    # outside [1/r, r] x the median of the gauges in reach that year is set to missing
+    years = ends.astype("datetime64[Y]")
+    screened: dict[str, list[str]] = {}
+    if a.screen_ratio > 0:
+        for yy in np.unique(years):
+            sel = years == yy
+            cov = np.isfinite(g[sel]).mean(axis=0)
+            mean_h = np.nansum(g[sel], 0) / np.maximum(np.isfinite(g[sel]).sum(0), 1)
+            ann = np.where(cov >= 0.2, mean_h, np.nan)  # mean per complete hour
+            ok = np.isfinite(ann)
+            if ok.sum() < 3:
+                continue
+            ratio = ann / np.median(ann[ok])
+            for j in np.nonzero(ok & ((ratio > a.screen_ratio) | (ratio < 1 / a.screen_ratio)))[0]:
+                g[sel, j] = np.nan
+                screened.setdefault(names[j], []).append(f"{yy} x{ratio[j]:.2f}")
+    gxy = np.array(xy)
+    d2 = (x[:, None] - gxy[None, :, 0]) ** 2 + (y[:, None] - gxy[None, :, 1]) ** 2
+    inside = np.sqrt(d2.min(axis=0)) < 0.5 * abs(tr.a) + 1e-6
+    out = p_c.copy()
+    cache: dict[tuple[int, ...], np.ndarray] = {}
+    used = np.zeros(p_c.size, bool)
+    n_g = np.zeros(p_c.size, int)
+    for t in range(p_c.size):
+        av = tuple(int(j) for j in np.nonzero(np.isfinite(g[t]))[0])
+        if not av or not inside[list(av)].any():
+            continue
+        if av not in cache:
+            near = np.argmin(d2[:, list(av)], axis=1)
+            cache[av] = np.bincount(near, minlength=len(av)) / near.size
+        out[t] = g[t, list(av)] @ cache[av]
+        used[t] = True
+        n_g[t] = len(av)
+
+    def share(d0: str, d1: str) -> dict[str, float]:
+        sel = (ends > np.datetime64(d0)) & (ends <= np.datetime64(d1) + np.timedelta64(1, "D"))
+        return {
+            "hours": int(sel.sum()),
+            "hours_gauges": int((used & sel).sum()),
+            "hours_era5_kept": int((~used & sel).sum()),
+            "median_gauges_per_hour": float(np.median(n_g[used & sel]))
+            if (used & sel).any()
+            else 0,
+            "P_mm_gauge_series": float(out[sel].sum()),
+            "P_mm_era5": float(p_c[sel].sum()),
+        }
+
+    near_all = np.argmin(d2, axis=1)
+    info: dict[str, Any] = {
+        "mode": "inea",
+        "rain_dir": str(a.inea_rain_dir.relative_to(ROOT)),
+        "excluded": list(a.exclude_gauges),
+        "screen_ratio": a.screen_ratio,
+        "screened_gauge_years": screened,
+        "gauges": {
+            n: {"inside": bool(inside[j]), "thiessen_weight_all": float(np.mean(near_all == j))}
+            for j, n in enumerate(names)
+        },
+        "calibration": share(*a.cal),
+        "validation": share(*a.val),
+        "total_mm_raw": float(p_c.sum()),
+        "total_mm_corrected": float(out.sum()),
+    }
+    return out, info
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -180,13 +280,41 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=20261201)
     ap.add_argument(
         "--rain-mode",
-        choices=("era5", "monthly", "qm", "gauges"),
+        choices=("era5", "monthly", "qm", "gauges", "inea"),
         default="era5",
         help="era5: as delivered; monthly / qm: ERA5 corrected with factors or seasonal "
         "quantile mapping fitted on the calibration years only; gauges: daily Thiessen gauge "
-        "rainfall with the ERA5 hourly pattern (hindcast reference)",
+        "rainfall with the ERA5 hourly pattern (hindcast reference); inea: hourly INEA "
+        "telemetric gauges (corrected rain), Thiessen weights recomputed every hour from the "
+        "gauges reporting within 15 km, at least one inside the catchment; other hours keep "
+        "ERA5 (counted per period)",
     )
     ap.add_argument("--rain-gauges", nargs="*", default=[])
+    ap.add_argument(
+        "--inea-rain-dir",
+        type=Path,
+        default=ROOT / "data/processed/inea_rain_hourly_v3",
+        help="hourly CSVs from tools/audit/inea_telemetry_rain.py (rain-mode inea)",
+    )
+    ap.add_argument(
+        "--exclude-gauges",
+        nargs="*",
+        default=[],
+        help="INEA station names left out (rain-mode inea), e.g. after the gross-error screen",
+    )
+    ap.add_argument(
+        "--screen-ratio",
+        type=float,
+        default=2.0,
+        help="rain-mode inea gross-error screen: gauge-years outside [1/r, r] x the yearly "
+        "median of the gauges in reach are dropped (0 disables)",
+    )
+    ap.add_argument(
+        "--catchment-tif",
+        type=Path,
+        help="label raster (value > 0) on the terrain grid used as the catchment instead of "
+        "snapping LAT/LON, e.g. runs/inea_cedae_2023/gauge_catchment.tif",
+    )
     a = ap.parse_args(argv)
 
     out = ROOT / "runs" / a.out_name
@@ -198,12 +326,18 @@ def main(argv: list[str] | None = None) -> int:
         acc = src.read(1)
     from pyproj import Transformer
 
-    x, y = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform(a.lon, a.lat)
-    r, c = rasterio.transform.rowcol(tr, x, y)
-    k = a.snap_cells
-    win = acc[r - k : r + k + 1, c - k : c + k + 1]
-    dr, dc = np.unravel_index(int(np.argmax(win)), win.shape)
-    mask = upstream_mask(pointer, r - k + int(dr), c - k + int(dc))
+    if a.catchment_tif:
+        with rasterio.open(a.catchment_tif) as src:
+            if src.transform != tr or src.shape != pointer.shape:
+                raise SystemExit("--catchment-tif is not on the terrain grid")
+            mask = src.read(1) > 0
+    else:
+        x, y = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform(a.lon, a.lat)
+        r, c = rasterio.transform.rowcol(tr, x, y)
+        k = a.snap_cells
+        win = acc[r - k : r + k + 1, c - k : c + k + 1]
+        dr, dc = np.unravel_index(int(np.argmax(win)), win.shape)
+        mask = upstream_mask(pointer, r - k + int(dr), c - k + int(dc))
     area = float(mask.sum() * abs(tr.a * tr.e) / 1e6)
 
     fc = dp.hourly_forcing(np.datetime64(a.start), np.datetime64(a.end))
@@ -226,7 +360,9 @@ def main(argv: list[str] | None = None) -> int:
     p_c = np.einsum("tij,kij->tk", tp_mm, w)[:, 0]
     e_c = np.clip(np.einsum("tij,kij->tk", et0, w)[:, 0], 0.0, None)
     rain_info: dict[str, Any] = {"mode": a.rain_mode}
-    if a.rain_mode != "era5":
+    if a.rain_mode == "inea":
+        p_c, rain_info = inea_rain(a, p_c, ends, mask, tr, crs)
+    elif a.rain_mode != "era5":
         p_c, rain_info = corrected_rain(a, p_c, ends, mask, tr, crs)
 
     # day index of each hourly interval (local day of the interval start)

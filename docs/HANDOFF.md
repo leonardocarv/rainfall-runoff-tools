@@ -126,3 +126,14 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   plausible given the rainier Guapiaçu; no evidence of dam influence (D004 addendum wording
   "backwater" is only a suspicion).
 - Independent review still pending; nothing pushed.
+
+## 2026-12-02 — ERA5 2019–2022; calibration with INEA gauge rain (D003 addendum)
+- User: "Calibre com os pluviômetros e baixe 2019 a 2022". ERA5 now 2013-01..2024-02.
+- `calibrate_gauge.py --rain-mode inea` (+ `--catchment-tif`, `--exclude-gauges`,
+  `--screen-ratio`); runs `runs/calib_{cedae,japuiba}_{era5,inea}[_rev]` (8 runs).
+- Result: ERA5-forced calibrations transfer both ways (validation KGE 0.60–0.80); gauge-forced
+  ones do not (−0.84–0.38) because the gauge network changes (Cachoeiras de Macacu missing
+  2021–22) and valley gauges miss mountain rain; gauges improve timing (r ~0.9 at CEDAE).
+- Nothing adopted. Decisions for the user: rain representation (ERA5 volume + gauge timing?
+  per-catchment scaling?), the screen rule, whether to extend ANA gauges 2019–2022 for
+  Parque Ribeira. Report not yet updated with these runs; independent review pending; no push.
