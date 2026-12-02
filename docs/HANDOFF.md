@@ -150,3 +150,16 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   `tab_calib_inea.tex`, `tab_rain_pr.tex`, macros `ci*`.
 - Note: ANA monthly records occasionally carry values on non-existent days (e.g. 368 "days");
   readers match real dates so they are ignored.
+
+## 2026-12-02 — independent review (docs/audit/REVIEW_2026-12-02.md) and fixes
+- Review: no blocking findings; 7 important, 12 minor. Verified by the lead: I-1 (INEA
+  corrected = 0 with missing raw, e.g. Guapimirim 2019: 8,515 records) and I-3 (Japuíba
+  catchment entirely inside Barragem da CEDAE, 24 %).
+- Fixed: I-1 in `inea_telemetry_rain.py` (36,490 records now missing), v3 re-extracted, the four
+  gauge-rain calibrations rerun (results unchanged); I-5 partly (tests/unit/test_inea_telemetry.py,
+  6 tests; 100 pass); report wording I-2 (parameters at bounds), I-3 (nested), I-4 (no "validate"),
+  I-6 (screen per catchment), I-7 (2.3–3.1×, caveats), M-1 (D015/D002 status), M-2, M-3 (INEA
+  Parque Ribeira ends July 2018, not 2017 as written in the earlier entry).
+- Open for the user: X2 bounds and use of bound-hitting calibrations; nested gauges in D004;
+  screen variant (monthly / paired hours); connected-fraction factor c < 1 (D015).
+- Other minor items (M-4..M-12) are listed in the review and not yet addressed.

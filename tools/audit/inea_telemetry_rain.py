@@ -16,7 +16,8 @@ Reading rules
    ignored) up to 2014, UTC from 2015;
  * rain = the corrected column when it holds a value, otherwise the raw column ("CHUVA
    COLETADA" is not used); hours using any raw-only record are counted. Non-numeric or
-   negative values are missing;
+   negative values are missing. A corrected value of 0 whose raw value is missing or invalid
+   is a zero-filled gap (found in 2018-2020 and 2024 sheets) and is treated as missing;
  * a 15-min value stamped t is taken as the total over (t-15 min, t] (convention not stated
    by INEA; it only shifts rain within the hour) and summed into the hour ending at
    ceil(t to the hour);
@@ -84,7 +85,7 @@ def read_sheet(ws: Any) -> tuple[dict[dt.datetime, tuple[float | None, float | N
     rec: dict[dt.datetime, tuple[float | None, float | None]] = {}
     origin: Counter[str] = Counter()
     comments: Counter[str] = Counter()
-    dup = n_raw_only = 0
+    dup = n_raw_only = n_zero_fill = 0
     for r in rows:
         t = r[0] if r else None
         if not isinstance(t, dt.datetime):
@@ -95,7 +96,10 @@ def read_sheet(ws: Any) -> tuple[dict[dt.datetime, tuple[float | None, float | N
             continue
         raw = num(r[c_raw]) if len(r) > c_raw else None
         cor = num(r[c_cor]) if c_cor is not None and len(r) > c_cor else None
-        if cor is None:
+        if cor == 0 and raw is None:  # zero-filled gap, not observed zero rain
+            n_zero_fill += 1
+            cor = None
+        elif cor is None:
             n_raw_only += raw is not None
             cor = raw
         rec[t] = (cor, raw)
@@ -109,6 +113,7 @@ def read_sheet(ws: Any) -> tuple[dict[dt.datetime, tuple[float | None, float | N
         "time_zone": tz,
         "corrected_column": c_cor is not None,
         "records_raw_only": n_raw_only,
+        "corrected_zero_with_invalid_raw_set_missing": n_zero_fill,
         "origin": dict(origin),
         "rain_comments": dict(comments.most_common(10)),
     }

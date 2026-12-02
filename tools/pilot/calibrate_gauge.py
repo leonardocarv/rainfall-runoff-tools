@@ -192,7 +192,7 @@ def inea_rain(
     if not names:
         raise SystemExit("no INEA gauge within reach of the catchment")
     g = np.column_stack(series)  # (T, G)
-    # gross-error screen: a gauge-year (>= 20 % complete hours) whose annualised total is
+    # gross-error screen: a gauge-year (>= 20 % complete hours) whose mean rain per complete hour is
     # outside [1/r, r] x the median of the gauges in reach that year is set to missing
     years = ends.astype("datetime64[Y]")
     screened: dict[str, list[str]] = {}

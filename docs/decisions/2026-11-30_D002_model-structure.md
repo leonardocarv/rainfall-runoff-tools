@@ -33,7 +33,7 @@ Recommendation put to the user:
 User: "aprovado GR4H, use Penman-Monteith calculada com variáveis do ERA5, aprovo ERA5 e ponderação dos dados".
 
 Recorded as **approved: GR4H as the core model structure (hourly)**.
-- Not explicitly approved, so still pending: the HBV-type comparison and the impervious-area component.
+- Not explicitly approved, so still pending: the HBV-type comparison and the impervious-area component. (Update 2026-12-01: the impervious component was approved in the D002 addendum and its formulation in D015.)
 - Equations: GR4J (Perrin et al. 2003) with the hourly adaptation of the GR4H reference implementation (airGR). These are supplementary sources, not in the user's library; they are used under this approval and are listed for D008 verification.
 - Parameters: not calibrated (no observed discharge). Any result is labelled illustrative.
 

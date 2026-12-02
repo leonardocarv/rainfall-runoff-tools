@@ -1,7 +1,6 @@
 # D015 — Land cover source for the impervious component
 
-Date: 2026-12-01. Status: **source approved**; how the fraction enters the model is
-**proposed, not approved**.
+Date: 2026-12-01. Status: **source approved**; formulation **approved 2026-12-01** (see below) and implemented.
 
 ## History
 - D002 addendum: an impervious (urban) component was approved, with MapBiomas recommended

@@ -145,7 +145,7 @@ validation KGE is 0.60–0.80 with ERA5 and $-0.84$–0.38 with gauge rain, beca
 network changes between years. The model uses ERA5 only (D003).
 \item \textbf{Impervious areas (Section~\ref{sec:imp}).} A directly connected impervious
 fraction, bounded by GHSL (roofs) and WorldCover (built-up), raises the median bay inflow from
-\imTotOne{} to \imTotTwo\,m$^3$\,s$^{-1}$; the urban western rivers roughly triple.
+\imTotOne{} to \imTotTwo\,m$^3$\,s$^{-1}$; the urban western rivers rise 2.3–3.1 times. The upper (WorldCover) bound probably overstates the connected fraction.
 \item \textbf{Not validated.} No gauge measures the urban rivers, and the gauged rivers are not
 yet reproduced consistently. No result here may be called validated.
 \end{itemize}
@@ -1253,8 +1253,8 @@ cover the illustrative period: Barragem da CEDAE (\inCedArea\,km$^2$ delineated,
 \inCedRef\,km$^2$) and Japuíba (\inJapArea\,km$^2$, INEA \inJapRef\,km$^2$).
 
 The evaluation window is 1 April 2023 to 30 January 2024. Only January–March 2023 serve as
-warm-up, because ERA5 for 2019–2022 has not been retrieved; the initial stores are therefore
-uncertain. Three parameter sets are compared:
+warm-up, because ERA5 for 2019–2022 had not yet been retrieved when this check was run; the
+initial stores are therefore uncertain (Section~\ref{sec:gaugecal} uses 2020 as warm-up). Three parameter sets are compared:
 \begin{itemize}[leftmargin=1.2em]
 \item the uncalibrated ensemble of the pilot (Section~\ref{sec:discharge});
 \item the uncertainty set calibrated at Parque Ribeira on 2014–2016, transferred unchanged;
@@ -1448,7 +1448,7 @@ Outlet & km$^2$ & GHSL & WorldCover & $Q$ v1 (m$^3$\,s$^{-1}$) & $Q$ v2 (m$^3$\,
 \item \textbf{Bay total.} The median bay inflow rises from \imTotOne{} to
 \imTotTwo\,m$^3$\,s$^{-1}$ (10–90\,\%: \imTotTwoLo–\imTotTwoHi).
 \item \textbf{Urban rivers.} The western rivers (Canal do Cunha, Irajá, São João de Meriti,
-Sarapuí) roughly triple. The forested Guapi-Macacu does not change.
+Sarapuí) rise 2.3–3.1 times. The forested Guapi-Macacu does not change. The fraction is the built-up fraction itself, so $f$ reaches 0.82 at Irajá with the WorldCover bound; within one member the same random position between the two bounds is used for all catchments.
 \item \textbf{Not checked.} No discharge gauge exists on the urban rivers (the INEA Acari station
 starts in 2024 and records level only), so this effect cannot be checked yet. The WorldCover
 bound probably overstates the connected fraction, and depression storage is not modelled.
@@ -1468,8 +1468,10 @@ gauge inside the catchment keep ERA5; this happened in 69 hours, all at Japuíba
 \item \textbf{Split.} Calibration in 2021–2022 and validation in 2023, then the reverse. The year
 2020 is warm-up.
 \item \textbf{Gauge screen.} A gauge-year is dropped when its mean hourly rain is outside 0.5–2
-times the median of the gauges in reach that year. This removes Haras Vitória (2020, 2023),
-Tanguá (2020, 2021) and Orindi (2020).
+times the median of the gauges in reach that year. The gauges in reach differ between catchments,
+so the result does too. At CEDAE it removes Haras Vitória (2020, 2023), Tanguá (2020, 2021) and
+Orindi (2020); at Japuíba, Tanguá (2020, 2021, 2022 and January 2024). Zero values that INEA
+filled into its corrected column where the raw value is missing are treated as missing.
 \end{itemize}
 The optimiser and parameter bounds are those of Section~\ref{sec:calib}.
 
@@ -1492,9 +1494,13 @@ Rainfall & cal.\ $\to$ val. & KGE cal. & KGE val. & bias \% & $r$ & KGE cal. & K
 
 \paragraph{Reading.}
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{ERA5 transfers in both directions.} Validation KGE is 0.60–0.80. These are the best
-independent results so far. Both catchments need a water \emph{gain} ($X_2>0$, 55–313\,mm per
-year), the opposite of Parque Ribeira.
+\item \textbf{ERA5 transfers in both directions.} Held-out KGE is 0.60–0.80. The parameters
+are, however, poorly identified: $X_2$ sits at or near its upper bound (\SI{1}{mm.h^{-1}}) in three
+of the four runs (0.89–1.0), $X_1$ at or near a bound in three (10, 2\,780 and 3\,000\,mm), and at Japuíba $X_1$ and $X_4$
+change from 10 to 250\,mm and from 7.0 to 0.6\,h between the two splits. Both catchments need a
+water \emph{gain} (55–313\,mm per year, capped by the $X_2$ bound), the opposite of Parque Ribeira.
+\item \textbf{The two gauges are nested.} The Japuíba catchment lies entirely inside the Barragem
+da CEDAE catchment (24\,\% of its area), so they are not independent sites for regionalisation.
 \item \textbf{Gauge rainfall does not transfer.} The gauge network changes between years.
 Cachoeiras de Macacu carries most of the Thiessen weight (0.34 at CEDAE, 0.81 at Japuíba) but has
 no data in 2021–2022. Only valley gauges then remain.
@@ -1515,7 +1521,7 @@ validations are not yet definitive.
 
 \paragraph{Parque Ribeira, 2013–2022.} ANA rain gauges were added for 2019–2022
 (Table~\ref{tab:rainpr}). ANA has no discharge at 59240000 after 2018 (59 days in 2019, none in
-2020–2022), and the INEA series ends in 2017. The water-balance audit therefore cannot be
+2020–2022), and the INEA series ends in July 2018. The water-balance audit therefore cannot be
 extended there.
 
 \begin{table}[H]
@@ -1540,7 +1546,7 @@ In the years with all five gauges, ERA5 receives 77–94\,\% of the gauge rain, 
 \begin{itemize}[leftmargin=1.2em]
 \item \textbf{Validation.} One gauge (Parque Ribeira) has been calibrated with a split-sample
 test (Section~\ref{sec:calib}). Two INEA gauges were compared in 2023
-(Section~\ref{sec:inea}); calibrated on 2021–2022 with ERA5, both validate with KGE 0.60–0.73
+(Section~\ref{sec:inea}); calibrated on 2021–2022 with ERA5, both score KGE 0.60–0.73 in the held-out year
 (Section~\ref{sec:gaugecal}). The urban rivers have no
 discharge gauge. No result here may be called validated.
 \item \textbf{Observations.}
