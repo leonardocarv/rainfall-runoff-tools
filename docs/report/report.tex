@@ -13,7 +13,7 @@
 
 \usepackage[a4paper,margin=2.3cm,top=2.5cm,bottom=2.6cm]{geometry}
 \usepackage{graphicx}
-\usepackage{booktabs,tabularx,array,multirow,longtable}
+\usepackage{booktabs,tabularx,array,multirow,longtable,makecell}
 \usepackage{siunitx}
 \sisetup{group-separator={\,},group-minimum-digits=4}
 \usepackage[dvipsnames]{xcolor}
@@ -54,6 +54,7 @@
 
 \IfFileExists{tables/dq_macros.tex}{\input{tables/dq_macros.tex}}{}
 \IfFileExists{tables/gauge_macros.tex}{\input{tables/gauge_macros.tex}}{}
+\IfFileExists{tables/ext_macros.tex}{\input{tables/ext_macros.tex}}{}
 \makeatletter\newcommand{\inputtab}[1]{\@@input #1 }\makeatother
 \newcommand{\code}[1]{\texttt{\small\hyphenchar\font=`\- #1}}
 \newcommand{\km}[1]{\SI{#1}{\kilo\metre\squared}}
@@ -131,9 +132,19 @@ rainfall is about 19\,\% \emph{below} the ANA rain gauges, so the volume excess 
 Bounding $X_4$ by the time of concentration removes the delay. Calibrated with $X_2$ free
 (2014–2016), the model reaches KGE \cbValKGE{} in the independent validation years (2017–2018);
 the remaining errors point to the forcing (Section~\ref{sec:calib}).
-\item \textbf{Not validated.} One gauge-year evaluated against an uncalibrated model is not a
-validation. The \SI{10}{m} burn depth and freezing run v3 as the Phase~2 catchment set await
-approval.
+\item \textbf{More observations, more doubts (Sections~\ref{sec:bias}–\ref{sec:audit}).}
+INEA daily discharge for 15 gauges was added. In 2023 the model \emph{underestimates} the
+Macacu at Barragem da CEDAE and Japuíba by 21–61\,\%, whichever parameters are used, although
+ERA5 rainfall there is within 11\,\% of the INEA rain gauges. An annual water-balance audit
+shows that the observed runoff ratios vary more between neighbouring gauges than evaporation
+can explain: rainfall varies strongly inside one ERA5 cell, and some series (Barragem da
+CEDAE, Parque Ribeira 2016) are doubtful. Correcting ERA5 statistically did not improve the
+calibration.
+\item \textbf{Impervious areas (Section~\ref{sec:imp}).} A directly connected impervious
+fraction, bounded by GHSL (roofs) and WorldCover (built-up), raises the median bay inflow from
+\imTotOne{} to \imTotTwo\,m$^3$\,s$^{-1}$; the urban western rivers roughly triple.
+\item \textbf{Not validated.} No gauge measures the urban rivers, and the gauged rivers are not
+yet reproduced consistently. No result here may be called validated.
 \end{itemize}
 \end{keybox}
 
@@ -178,9 +189,9 @@ Table~\ref{tab:decisions} lists the decisions taken so far. Each one has a dated
 ID & Topic & Status\\
 \midrule
 D001 & Terrain source & approved: ANADEM v1; RJ25 for comparison only\\
-D002 & Model structure and time step & proposed, pending\\
-D003 & Forcing products, PET, bias correction & provisional: ERA5 / GFS as Delft model, no bias correction; PET pending\\
-D004 & Calibration and ungauged strategy & proposed, pending\\
+D002 & Model structure and time step & approved: GR4H hourly, $X_4$ bounded by Kirpich $t_c$, impervious component\\
+D003 & Forcing products, PET, bias correction & provisional: ERA5 / GFS, FAO-56 PM, area weighting; bias-correction test done, none adopted\\
+D004 & Calibration and ungauged strategy & approved: split sample, $X_2$ free; regionalisation pending\\
 D005 & Export interfaces & provisional: Delft3D-4 river spec; ROMS pending\\
 D006 & Software environment & approved: conda-forge, Python 3.12, exact lock\\
 D007 & Projected CRS & provisional: EPSG:32723\\
@@ -188,8 +199,11 @@ D008 & Supplementary literature & proposed, pending\\
 D009 & Data access and storage budget & approved: 15 / 15 / 10\,GB, ceiling 40\,GB\\
 D010 & Repository housekeeping & approved: separate branch, user commit pattern\\
 D011 & Terrain resolution threshold & approved: $\le$\SI{30}{m} (was \SI{15}{m})\\
-D012 & Terrain engine, grid, conditioning & approved: WhiteboxTools, derived \SI{30}{m} UTM grid, least-cost breaching, bay mask; pilot proposals P1–P7 approved\\
+D012 & Terrain engine, grid, conditioning & approved: WhiteboxTools, derived \SI{30}{m} UTM grid, least-cost breaching, bay mask; run v3 with \SI{10}{m} burn frozen\\
 D013 & Hydrography reference (IBGE BC25) & approved: source and 4-layer download; licence still to check\\
+D014 & Observed discharge, first gauge & approved: ANA HidroWebService; Parque Ribeira\\
+D015 & Land cover for impervious areas & approved: GHSL + WorldCover (MapBiomas not reachable); formulation approved\\
+D016 & INEA hydrometric data & approved: public Drive; 15 discharge series\\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -272,7 +286,11 @@ ANADEM v1 (ANA/SNIRH) & Base terrain (D001) & Geographic WGS84, \ang{;;0.97} gri
 IBGE MDE RJ25 & Terrain comparison only & \SI{20}{m} surface model, integer metres; 2 classified sheets missing in the basin & 1 sheet, 0.5\,MB\\
 IBGE BC25\_RJ (EDGV 3.0, 2018) & Hydrography: QC and burning (D013) & 1:25\,000 vector; 262\,461 drainage reaches statewide; SIRGAS 2000 & 4 layers, 115.9\,MB\\
 Delft3D-4 Guanabara model & Estuary polygon, outlets & Land boundary \code{.ldb}; 14 type-T river boundaries & local files\\
-ERA5 (Copernicus CDS) & Forcing sample (D003) & \ang{0.25}, hourly total precipitation; CC-BY-4.0 & Jan 2024, 0.14\,MB\\
+ERA5 (Copernicus CDS) & Forcing (D003) & \ang{0.25}, hourly; 8 single-level variables; 2013–2018 and Jan 2023–Jan 2024 (standard and time-series products); CC-BY-4.0 & 83\,MB\\
+ANA HidroWebService & Observations (D014) & Daily discharge, rain gauges, gaugings, rating curves; station inventory RJ & 6.3\,MB\\
+INEA public Drive & Observations (D016) & Daily discharge for 15 gauges (2008–2025), 15-min telemetric rain and level, rating curves, inventory 2026; no licence stated & 53 files, 863\,MB\\
+JRC GHSL GHS-BUILT-S R2023A & Impervious bound (D015) & Built-up surface (roofs) per 100\,m cell, epoch 2020; CC-BY-4.0 & 2 tiles, 20.7\,MB\\
+ESA WorldCover 2021 v200 & Impervious bound (D015) & \SI{10}{m} land cover, class 50 built-up; CC-BY-4.0 & 1 tile, 68.6\,MB\\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -685,7 +703,7 @@ Run & Names & Cells & To estuary & Grid edge & Pits & Assigned & Near, burned & 
 \end{tabular}
 \end{table}
 
-\subsection{Final catchment set (run v3, 10 m burn; pending approval)}
+\subsection{Final catchment set (run v3, 10 m burn; frozen, D012)}
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{figures/fig11_catchments_final.png}
@@ -731,7 +749,7 @@ of the Suruí. At 2 and \SI{5}{m}, the DEM sends the whole upper Roncador throug
 \item Roncador: \km{108}, plus \km{18} for Canal de Magé;
 \item Suruí: \km{90}.
 \end{itemize}
-\SI{10}{m} is therefore the recommended pilot depth. That recommendation awaits approval.
+\SI{10}{m} is therefore the pilot depth, approved and frozen on 1 December 2026 (D012).
 
 \begin{figure}[H]
 \centering
@@ -831,7 +849,7 @@ cell's weight is the share of the catchment's \SI{30}{m} cells that fall inside 
 
 \paragraph{Catchments and parameters.}
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{Catchments:} run v3 with the \SI{10}{m} burn (pending approval). Shared mouths are
+\item \textbf{Catchments:} run v3 with the \SI{10}{m} burn (frozen, D012). Shared mouths are
 split spatially at the tributary's own outlet.
 \item \textbf{Ensemble:} \dqMembers{} parameter sets drawn by Latin hypercube:
   \begin{itemize}
@@ -1172,8 +1190,8 @@ of the runoff. It does not close the gap found in Section~\ref{sec:gauge}.
 \SI{2190}{mm}), while the observed runoff is about 630\,mm in 2015 and 1470\,mm in 2016 (from
 the days observed). No parameter set can reproduce that contrast: either the forcing misses the
 difference between the two years, or the observations changed (for example a new rating curve).
-The ANA rain gauges and the rating-curve history (\code{HidroSerieCurvaDescarga}) are the next
-checks.
+Section~\ref{sec:audit} shows that the gauges record a much wetter 2016, so most of this
+contrast is a forcing error.
 \item \textbf{Identifiability.} The best $X_4$ sits at its lower bound (0.6\,h), and the
 uncertainty set spans 0.6–39\,h: daily data cannot constrain an hourly time base. The 10–90\,\%
 band of the uncertainty set covers only 8–13\,\% of the days, so parameter uncertainty alone is
@@ -1183,13 +1201,272 @@ Before transferring parameters to other catchments (regionalisation, D004), the 
 to be addressed, for example with gauge-adjusted rainfall, and the observations of 2015–2016
 checked.
 
+\subsection{Calibration variants: rainfall correction and the year 2016}
+\label{sec:bias}
+
+\paragraph{Rainfall correction (D003).} Three corrections of the catchment rainfall were tested
+with the same split-sample design. All were fitted on the calibration years only, against the
+Thiessen mean of five ANA rain gauges:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{monthly factors}: ERA5 scaled by the gauge-to-ERA5 ratio of each calendar month;
+\item \textbf{seasonal quantile mapping}: empirical quantile mapping of daily ERA5 rainfall,
+fitted separately for October–March and April–September;
+\item \textbf{gauge rainfall}: the daily gauge totals spread over the hours with the ERA5 hourly
+pattern. This is a hindcast reference only, since gauges are not available in forecast mode.
+\end{itemize}
+
+\paragraph{Excluding 2016.} The ANA and INEA series at Parque Ribeira disagree in 2016
+(Section~\ref{sec:audit}). A variant calibrates on 2014–2015 only and keeps 2016 out of the
+objective.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Calibration variants at Parque Ribeira (best set; validation 2017–2018 in all cases).}
+\label{tab:bias}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm}rrrrrr@{}}
+\toprule
+Variant & \makecell{KGE\\cal.} & \makecell{KGE\\val.} & \makecell{NSE\\val.} & \makecell{Bias\\val. (\%)} & \makecell{$X_1$\\(mm)} & \makecell{$X_2$\\(mm\,h$^{-1}$)}\\
+\midrule
+\inputtab{tables/tab_bias.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{No correction helps.} None of the corrections improves the validation score. With
+monthly factors, quantile mapping or gauge rainfall the calibration adds even more rain, and
+$X_2$ then reaches its lower bound ($-2$\,mm\,h$^{-1}$): the model has to remove water that the
+river does not deliver. No correction is adopted.
+\item \textbf{Excluding 2016 makes things worse.} Without 2016, $X_1$ and $X_2$ both reach their
+bounds and the volume error remains (+22\,\% in calibration). In the 2014–2015 drought, ERA5
+gives more rain than the model can lose.
+\end{itemize}
+
+\subsection{INEA gauges in 2023}
+\label{sec:inea}
+INEA publishes daily discharge computed from its rating curves (D016). Two gauges on the Macacu
+cover the illustrative period: Barragem da CEDAE (\inCedArea\,km$^2$ delineated, INEA
+\inCedRef\,km$^2$) and Japuíba (\inJapArea\,km$^2$, INEA \inJapRef\,km$^2$).
+
+The evaluation window is 1 April 2023 to 30 January 2024. Only January–March 2023 serve as
+warm-up, because ERA5 for 2019–2022 has not been retrieved; the initial stores are therefore
+uncertain. Three parameter sets are compared:
+\begin{itemize}[leftmargin=1.2em]
+\item the uncalibrated ensemble of the pilot (Section~\ref{sec:discharge});
+\item the uncertainty set calibrated at Parque Ribeira on 2014–2016, transferred unchanged;
+\item the same, calibrated on 2014–2015.
+\end{itemize}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Daily scores of the ensemble median, Apr 2023–Jan 2024 (\inCedDays{} and \inJapDays{}
+observed days).}
+\label{tab:inea2023}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Barragem da CEDAE} & \multicolumn{3}{c}{Japuíba}\\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Parameters & KGE & NSE & Bias (\%) & KGE & NSE & Bias (\%)\\
+\midrule
+\inputtab{tables/tab_inea2023.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig23_inea_2023.pdf}
+\caption{Daily discharge at two INEA gauges on the Macacu, log scale. Gaps are days without
+observation.}
+\label{fig:inea2023}
+\end{figure}
+
+\paragraph{Reading.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Underestimation.} Every parameter set underestimates the volume, by 21–61\,\%. At
+Parque Ribeira in 2018 the error had the opposite sign (+36\,\%).
+\item \textbf{Transfer does not help.} Parameters calibrated at Parque Ribeira do not improve the
+uncalibrated ensemble. Their negative exchange removes water that these rivers do deliver.
+\item \textbf{Barragem da CEDAE.} Observed runoff is \inCedQobs\,mm against \inCedP\,mm of ERA5
+rain on the same days, a ratio of about 0.67, which is high for a forested catchment. In the dry
+season (June–October) the flow is about five times that at Japuíba, for an area ratio of 4.2.
+That is plausible, because the CEDAE catchment includes the rainier Guapiaçu. The level could
+also be influenced by the Imunana dam, but nothing here shows it.
+\end{itemize}
+
+\subsection{ERA5 against the INEA rain gauges, 2023}
+\label{sec:rain23}
+The INEA 15-minute telemetric rain was summed to UTC hours. An hour is used only when all four
+records are present, and missing values are never set to zero. All 2023 values are flagged
+\emph{raw} by INEA.
+
+Table~\ref{tab:rain23} compares, day by day, two catchment means:
+\begin{itemize}[leftmargin=1.2em]
+\item the gauges: Thiessen mean, with the weights recomputed each day from the gauges that have
+data;
+\item ERA5: area-weighted over the catchment.
+\end{itemize}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Catchment rainfall, 1 January 2023 to 31 January 2024 (UTC days). Wet days: $\ge$1\,mm.}
+\label{tab:rain23}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Catchment & km$^2$ & gauges & days & \makecell{gauges\\(mm)} & \makecell{ERA5\\(mm)} & \makecell{ERA5/\\gauges} & $r$ & \makecell{wet days\\g./E.} & \makecell{max (mm)\\g./E.}\\
+\midrule
+\inputtab{tables/tab_rain2023.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Volume.} ERA5 is close to the gauges (ratio 1.07–1.11; over April–January the
+difference is about 4\,\%). The 2023 underestimation is therefore \emph{not} a lack of ERA5
+rain.
+\item \textbf{Distribution.} As in 2018, ERA5 has more wet days and weaker heavy days.
+\item \textbf{Spread inside one cell.} At single gauges the ERA5 cell-to-gauge ratio ranges
+from \rtMin{} to \rtMax{} (\rtN{} gauges). Neighbouring gauges differ by a factor of two:
+Japuíba received 1\,588\,mm and Quizanga 3\,094\,mm. The highest ratio (Haras Vitória) is
+probably a faulty gauge.
+\end{itemize}
+
+\subsection{Annual water-balance audit of the discharge series}
+\label{sec:audit}
+For each gauge-year with at least 330 observed days and ERA5 forcing, the audit compares:
+\begin{itemize}[leftmargin=1.2em]
+\item the observed runoff depth $Q$;
+\item the ERA5 rain $P$;
+\item where available, rain adjusted to the gauges;
+\item the reference evapotranspiration ET$_0$.
+\end{itemize}
+
+The indicator $(P-Q)/\mathrm{ET}_0$ approximates the ratio of actual to reference evaporation,
+plus any storage change. For a humid, mostly forested catchment it should lie roughly between
+0.6 and 1.0. This is a diagnostic band, not an acceptance threshold.
+
+Gauge rain comes from two sources:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{ANA conventional gauges} for Parque Ribeira, 2013–2018;
+\item \textbf{INEA telemetry} for 2023 only.
+\end{itemize}
+The raw INEA telemetry before 2021 contains gross errors and is not used without a quality
+control: annual totals of \SI{66495}{mm} and \SI{99628}{mm}, single hours above
+\SI{60000}{mm}, and near-zero years.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/fig24_water_balance_audit.pdf}
+\caption{Annual $(P-Q)/\mathrm{ET}_0$ per gauge-year with ERA5 rain (open) and gauge rain
+(filled). Shaded: 0.6–1.0.}
+\label{fig:audit}
+\end{figure}
+
+\paragraph{Reading.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Spread between neighbours.} With ERA5 rain in 2018, neighbouring gauges range from
+0.42 (Guapimirim) and 0.44 (Duas Barras) to 1.55 (Soarinho). Evaporation cannot vary that much
+within a few kilometres. Rainfall that ERA5 does not resolve (orography) is the most likely
+cause, followed by gauge-specific problems.
+\item \textbf{Parque Ribeira loses water.} With gauge rain, the indicator is above 1 in every
+year (1.07–1.84): the river carries less water than the rain implies. This agrees with the
+negative exchange found in calibration. A water transfer or leakage out of the catchment, or a
+rating curve that underestimates high flows, would explain it; neither is confirmed.
+\item \textbf{The 2016 anomaly.} The gauges record \SI{2857}{mm} in 2016 against \SI{1941}{mm}
+in 2015, while ERA5 gives the same rain in both years (about \SI{2190}{mm}). Most of the 2015/2016
+contrast of Section~\ref{sec:calib} is therefore a forcing error. With gauge rain, the ANA 2016
+series (runoff ratio 0.51) is more consistent with the other years (0.32–0.46) than the INEA
+2016 series (0.25). The conflict between the two series is still unresolved.
+\item \textbf{Barragem da CEDAE.} 2023 gives 0.55 with gauge rain, below the plausible range,
+while 2018 gives 1.12 with ERA5. Either 2023 drew on storage from a wet start of the year, or the
+2023 discharge is too high; the series needs checking with INEA.
+\end{itemize}
+
+\begin{small}
+\setlength{\LTcapwidth}{\linewidth}
+\begin{longtable}{@{}lrrrrrrrr@{}}
+\caption{Annual water balance per gauge-year (mm). $^{a}$\,pour point chosen by the agency area
+within 10 cells; $^{b}$\,delineated area outside 0.8–1.25 of the agency area.}
+\label{tab:audit}\\
+\toprule
+Series & year & km$^2$ & $Q$ & $P$ ERA5 & $P$ gauges & ET$_0$ & $\frac{P-Q}{\mathrm{ET}_0}$ ERA5 & gauges\\
+\midrule
+\endfirsthead
+\toprule
+Series & year & km$^2$ & $Q$ & $P$ ERA5 & $P$ gauges & ET$_0$ & $\frac{P-Q}{\mathrm{ET}_0}$ ERA5 & gauges\\
+\midrule
+\endhead
+\inputtab{tables/tab_wb_audit.tex}
+\bottomrule
+\end{longtable}
+\end{small}
+
+\subsection{Impervious areas}
+\label{sec:imp}
+
+\paragraph{Formulation (D015, approved).} Each catchment is split into two parts:
+\begin{itemize}[leftmargin=1.2em]
+\item a pervious part $(1-f)$, simulated by GR4H unchanged;
+\item a directly connected impervious part $f$. It loses up to ET$_0$ in each hour and sends the
+rest straight to the outlet through the GR4H fast unit hydrograph (UH1, same $X_4$), bypassing
+the production store.
+\end{itemize}
+Discharge, evaporation and stores are area-weighted, so the mass balance still closes (largest
+residual \imMb\,mm).
+
+\paragraph{Fraction.} Two products bound $f$:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{GHSL GHS-BUILT-S}: roof area only, a lower bound;
+\item \textbf{ESA WorldCover class 50}: built-up land, including roads, as an all-or-nothing
+class at \SI{10}{m}.
+\end{itemize}
+Each ensemble member draws $f$ uniformly between the two values of its catchment. Over the
+\imArea\,km$^2$ of the 14 catchments the fractions are \imGhsl{} and \imWc.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Built-up fractions and median mean discharge, Sep 2023–Jan 2024, without (v1) and
+with (v2) the impervious component.}
+\label{tab:imp}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Outlet & km$^2$ & GHSL & WorldCover & $Q$ v1 (m$^3$\,s$^{-1}$) & $Q$ v2 (m$^3$\,s$^{-1}$) & runoff ratio v2\\
+\midrule
+\inputtab{tables/tab_impervious.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading.}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Bay total.} The median bay inflow rises from \imTotOne{} to
+\imTotTwo\,m$^3$\,s$^{-1}$ (10–90\,\%: \imTotTwoLo–\imTotTwoHi).
+\item \textbf{Urban rivers.} The western rivers (Canal do Cunha, Irajá, São João de Meriti,
+Sarapuí) roughly triple. The forested Guapi-Macacu does not change.
+\item \textbf{Not checked.} No discharge gauge exists on the urban rivers (the INEA Acari station
+starts in 2024 and records level only), so this effect cannot be checked yet. The WorldCover
+bound probably overstates the connected fraction, and depression storage is not modelled.
+\end{itemize}
+
 % ------------------------------------------------------------------ 8
 \section{Limitations and open issues}
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{Validation.} One gauge (Parque Ribeira) has been compared with the uncalibrated
-model (2018, Section~\ref{sec:gauge}) and calibrated with a split-sample test (2014–2016 /
-2017–2018, Section~\ref{sec:calib}). One gauge does not validate the bay inflows. HidroWeb has no discharge for these rivers in 2023,
-and INEA gauges have no discharge series there. No result here may be called validated.
+\item \textbf{Validation.} One gauge (Parque Ribeira) has been calibrated with a split-sample
+test (Section~\ref{sec:calib}). Two INEA gauges were compared in 2023
+(Section~\ref{sec:inea}), and the model underestimates both. The urban rivers have no
+discharge gauge. No result here may be called validated.
+\item \textbf{Observations.}
+  \begin{itemize}
+  \item The INEA discharge is computed from rating curves; high flows are extrapolated (the
+  largest ANA gauging at Parque Ribeira is \SI{27.7}{m^3.s^{-1}}).
+  \item ANA and INEA disagree at Parque Ribeira in 2016.
+  \item The INEA telemetric rain is raw, and unusable before 2021 without a quality control.
+  \item INEA states no licence: INEA is cited as the source and the data are not
+  redistributed.
+  \end{itemize}
 \item \textbf{Terrain.}
   \begin{itemize}
   \item The \SI{30}{m} grid is derived from a 1″ product and cannot resolve narrow urban canals,
@@ -1212,32 +1489,45 @@ catalogued (D008); this report therefore cites tools and datasets, not papers.
 succeeded unchanged on rerun. The pilot retries once and logs each retry.
 \item \textbf{Forcing.} ERA5 at \ang{0.25} (about 31\,km) is coarse for the small urban catchments
 and smooths convective rainfall. At Parque Ribeira in 2018 it is about 19\,\% below the ANA rain
-gauges, with more wet days and weaker heavy days. Bias correction is not applied (D003). The ERA5 box mean in
+gauges, with more wet days and weaker heavy days. In 2023 it is within 11\,\% of the INEA
+gauges, but it cannot resolve the large rainfall differences between neighbouring gauges
+(Section~\ref{sec:audit}). The statistical corrections tested did not help
+(Section~\ref{sec:bias}); none is applied (D003). The ERA5 box mean in
 Fig.~\ref{fig:era5} is not the basin-weighted forcing; that is used in Section~\ref{sec:discharge}.
 \end{itemize}
 
 % ------------------------------------------------------------------ 8
 \section{Pending decisions and next steps}
 \begin{enumerate}[leftmargin=1.4em]
-\item Approve the \SI{10}{m} burn depth and freeze run v3 as the Phase~2 catchment set.
 \item Decide how to treat the \km{213} that drains to the bay without a Delft3D boundary:
   \begin{itemize}
   \item ignore it;
   \item add it to the nearest boundary;
   \item add new discharge points to the hydrodynamic model.
   \end{itemize}
-\item Hourly forcing aggregation, PET and the GR4H structure are approved and implemented. Still
-pending:
+\item Hourly forcing aggregation, PET, the GR4H structure and the impervious component are
+approved and implemented. Still pending:
   \begin{itemize}
   \item the HBV-type structural comparison;
-  \item the impervious-area component;
-  \item calibration and regionalisation for ungauged catchments (D004);
+  \item regionalisation for ungauged catchments (D004);
   \item verification of the supplementary references (D008).
   \end{itemize}
-\item Extend the observations: INEA discharge for recent years (new source, needs approval), the
-other gauges of Table~\ref{tab:gaugeareas}, and consisted rain-gauge data.
-\item Check the 2015–2016 contrast at Parque Ribeira (rain gauges, rating-curve history), then
-decide on gauge-adjusted rainfall before regionalisation (D004).
+\item Resolve the observation doubts before regionalisation:
+  \begin{itemize}
+  \item the 2016 ANA/INEA conflict at Parque Ribeira;
+  \item the 2023 series at Barragem da CEDAE;
+  \item the water loss at Parque Ribeira.
+  \end{itemize}
+  These need questions to ANA and INEA.
+\item Decide how to represent rainfall that ERA5 does not resolve. Options:
+  \begin{itemize}
+  \item quality-controlled INEA telemetry;
+  \item per-catchment rainfall scaling;
+  \item calibration with gauge rainfall where it exists.
+  \end{itemize}
+  Retrieve ERA5 for 2019–2022, both for warm-up and for a longer common period with the INEA
+  gauges.
+\item Water temperature for the river boundaries: discussed, not yet requested.
 \item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
 operational repository.
 \end{enumerate}
@@ -1290,6 +1580,37 @@ python tools/audit/ana_hidroweb.py data/raw/ana conventional HidroSerieChuva \
   2242016 2018-01-01 2018-12-31     # and 2242014 2242024 2242025 2242009
 python tools/pilot/forcing_check.py runs/gauge_59240000_2018/gauge_catchment.tif \
   rain_check_59240000_2018 2018 2242014 2242016 2242024 2242025 2242009
+
+# calibration variants (D003/D004)
+python tools/pilot/calibrate_gauge.py terrain_pilot_v3_b10 calib_59240000 \
+  59240000 -22.5897 -42.735 --obs data/raw/ana/HidroSerieVazao_59240000_201[3-8]-*.json
+#   variants: --rain-mode monthly|qm|gauges --rain-gauges <5 codes>;
+#   calib_59240000_no2016 with --cal 2014-01-01 2015-12-31
+
+# INEA (D016), land cover (D015), audits
+python tools/audit/inea_drive_fetch.py <listing> data/raw/inea <regex...>
+python tools/audit/inea_daily_discharge.py data/raw/inea \
+  data/processed/inea_daily_q
+python tools/audit/inea_telemetry_rain.py data/raw/inea \
+  data/processed/inea_rain_hourly_v2 2013 2014 2015 2016 2017 2018 2023 2024
+python tools/pilot/gauge_comparison.py terrain_pilot_v3_b10 inea_cedae_2023 \
+  59248900 -22.658111 -42.936583 1070 \
+  --obs "data/processed/inea_daily_q/Barragem da CEDAE.csv" \
+  --start 2023-01-01T00 --end 2024-01-31T23 --warmup-end 2023-04-01T00 \
+  --x4-tc-factors 0.5 2
+#   Japuiba likewise; transfer test:
+#   --params-from runs/calib_59240000/evaluated_params.npy
+python tools/pilot/inea_rain_check.py inea_rain_2023 2023-01-01 2024-01-31 \
+  runs/inea_cedae_2023/gauge_catchment.tif \
+  runs/inea_japuiba_2023/gauge_catchment.tif
+python tools/pilot/water_balance_audit.py terrain_pilot_v3_b10 water_balance_audit
+python tools/audit/http_fetch.py data/raw/ghsl <GHSL tiles R12_C14 R12_C15>
+python tools/audit/http_fetch.py data/raw/esa_worldcover <WorldCover S24W045>
+python tools/pilot/impervious_fraction.py \
+  runs/discharge_pilot_v1/catchments_by_outlet.tif impervious_v1
+python tools/pilot/discharge_pilot.py terrain_pilot_v3_b10 \
+  discharge_pilot_v2_imp \
+  --x4-tc-factors 0.5 2 --impervious runs/impervious_v1/summary.json
 
 # figures, tables, PDF
 python tools/report/make_figures.py docs/report/figures

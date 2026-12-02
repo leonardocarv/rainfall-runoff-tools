@@ -114,3 +114,15 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   mostly ERA5 missing a wet year.
 - Next: report update (requested by user after these analyses). Water temperature discussed
   as a side question; user said "ainda não" (no D017 yet).
+
+## 2026-12-01 — report updated (41 pages)
+- New Section 7.5–7.9: calibration variants (bias test, 2016 excluded), INEA gauges 2023
+  (Fig. 23), ERA5 vs INEA rain 2023, annual water-balance audit (Fig. 24, longtable),
+  impervious areas. Executive summary, decision log (D002–D004, D012, D014–D016), data table,
+  limitations, pending decisions and reproduction block updated.
+- Generators: `make_tables.py::extension_tables` (ext_macros.tex and 6 tables),
+  `make_figures.py::fig_inea_2023`, `fig_wb_audit`.
+- Correction made while writing: the CEDAE dry-season flow is ~5x Japuíba (area ratio 4.2),
+  plausible given the rainier Guapiaçu; no evidence of dam influence (D004 addendum wording
+  "backwater" is only a suspicion).
+- Independent review still pending; nothing pushed.

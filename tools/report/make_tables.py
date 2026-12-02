@@ -305,6 +305,147 @@ def discharge_tables(out: Path, inv: list[dict[str, str]]) -> None:
     )
 
 
+def _m(v: float, fmt: str) -> str:
+    return format(v, fmt).replace("-", "−")
+
+
+def extension_tables(out: Path) -> None:
+    """Tables and macros for the bias test, INEA checks, water-balance audit, impervious."""
+    runs = ROOT / "runs"
+    mac: dict[str, str] = {}
+
+    # rainfall correction test and calibration without 2016 (D003, D004)
+    rows = []
+    for run, label in (
+        ("calib_59240000", "ERA5 as delivered"),
+        ("calib_59240000_monthly", "ERA5, monthly factors"),
+        ("calib_59240000_qm", "ERA5, seasonal quantile mapping"),
+        ("calib_59240000_gauges", "gauge rainfall, ERA5 hourly pattern"),
+        ("calib_59240000_no2016", "ERA5, calibration 2014–2015 (2016 excluded)"),
+    ):
+        f = runs / run / "summary.json"
+        if not f.exists():
+            continue
+        s = json.loads(f.read_text("utf-8"))
+        c, v, bp = s["calibration"], s["validation"], s["best_params"]
+        rows.append(
+            f"{label} & {_m(c['KGE'], '.2f')} & {_m(v['KGE'], '.2f')} & {_m(v['NSE'], '.2f')} & "
+            f"{_m(v['bias_pct'], '+.0f')} & {bp['X1_mm']:.0f} & {_m(bp['X2_mm_per_h'], '.2f')} "
+            r"\\"
+        )
+    (out / "tab_bias.tex").write_text("\n".join(rows) + "\n", "utf-8")
+
+    # INEA 2023: uncalibrated and transferred parameters (D004)
+    rows = []
+    for tag, label in (
+        ("", "uncalibrated ensemble"),
+        ("_from_59240000", "transferred, calibration 2014–2016"),
+        ("_from_59240000_no2016", "transferred, calibration 2014–2015"),
+    ):
+        cells = []
+        for g in ("cedae", "japuiba"):
+            f = runs / f"inea_{g}_2023{tag}" / "summary.json"
+            if not f.exists():
+                cells += ["", "", ""]
+                continue
+            s = json.loads(f.read_text("utf-8"))
+            m = s["metrics_ensemble_median"]
+            cells += [_m(m["KGE"], ".2f"), _m(m["NSE"], ".2f"), _m(m["bias_pct"], "+.0f")]
+        rows.append(f"{label} & " + " & ".join(cells) + r" \\")
+    (out / "tab_inea2023.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    for g, key in (("cedae", "Ced"), ("japuiba", "Jap")):
+        f = runs / f"inea_{g}_2023" / "summary.json"
+        if f.exists():
+            s = json.loads(f.read_text("utf-8"))
+            mac[f"in{key}Area"] = f"{s['delineated_area_km2']:.0f}"
+            mac[f"in{key}Ref"] = f"{s['gauge']['ana_area_km2']:.0f}"
+            mac[f"in{key}Days"] = str(s["days_compared"])
+            mac[f"in{key}Qobs"] = f"{s['runoff_depth_mm']['obs']:.0f}"
+            mac[f"in{key}Qsim"] = f"{s['runoff_depth_mm']['sim_median']:.0f}"
+            mac[f"in{key}P"] = f"{s['P_mm_compared_days']:.0f}"
+            mac[f"in{key}ETo"] = f"{s['et0_mm']:.0f}"
+
+    # ERA5 vs INEA rain, 2023 (D003)
+    f = runs / "inea_rain_2023" / "summary.json"
+    if f.exists():
+        s = json.loads(f.read_text("utf-8"))
+        rows = []
+        for key, label in (
+            ("inea_cedae_2023", "Barragem da CEDAE"),
+            ("inea_japuiba_2023", "Japuíba"),
+        ):
+            v = s["per_catchment"][key]
+            g, e = v["gauge"], v["era5"]
+            rows.append(
+                f"{label} & {v['area_km2']:.0f} & {v['gauges_per_day_median']:.0f} & {v['days']} & "
+                f"{g['total_mm']:.0f} & {e['total_mm']:.0f} & {v['ratio_era5_to_gauge']:.2f} & "
+                f"{v['r_daily']:.2f} & {g['wet_days_ge1mm']}/{e['wet_days_ge1mm']} & "
+                f"{g['max_mm']:.0f}/{e['max_mm']:.0f}" + r" \\"
+            )
+        (out / "tab_rain2023.tex").write_text("\n".join(rows) + "\n", "utf-8")
+        ratios = [v["ratio_era5_to_gauge"] for v in s["per_gauge"].values() if v["days"] >= 300]
+        mac["rtMin"] = f"{min(ratios):.2f}"
+        mac["rtMax"] = f"{max(ratios):.2f}"
+        mac["rtN"] = str(len(ratios))
+
+    # annual water-balance audit (D016)
+    f = runs / "water_balance_audit" / "water_balance.csv"
+    if f.exists():
+        with open(f, encoding="utf-8") as fh:
+            wb = [r for r in csv.DictReader(fh) if r["Q_mm"] and r["P_era5_mm"]]
+        rows = []
+        for r in wb:
+            flag = r"$^{a}$" if r["snapped_by_ref_area"] == "True" else ""
+            ar = r["area_ratio"]
+            if ar and not 0.8 <= float(ar) <= 1.25:
+                flag += r"$^{b}$"
+            g = r["resid_over_ET0_gauge"]
+            pg = f"{float(r['P_gauge_mm']):.0f}" if r["P_gauge_mm"] else "--"
+            rows.append(
+                f"{tex(r['series'])}{flag} & {r['year']} & {float(r['area_km2']):.0f} & "
+                f"{float(r['Q_mm']):.0f} & {float(r['P_era5_mm']):.0f} & {pg} & "
+                f"{float(r['ET0_mm']):.0f} & {_m(float(r['resid_over_ET0_era5']), '.2f')} & "
+                + (_m(float(g), ".2f") if g else "--")
+                + r" \\"
+            )
+        (out / "tab_wb_audit.tex").write_text("\n".join(rows) + "\n", "utf-8")
+        mac["wbN"] = str(len(wb))
+
+    # impervious fraction and its effect on the pilot (D015)
+    fi = runs / "impervious_v1" / "summary.json"
+    f1 = runs / "discharge_pilot_v1" / "summary.json"
+    f2 = runs / "discharge_pilot_v2_imp" / "summary.json"
+    if fi.exists() and f1.exists() and f2.exists():
+        im = json.loads(fi.read_text("utf-8"))
+        s1, s2 = json.loads(f1.read_text("utf-8")), json.loads(f2.read_text("utf-8"))
+        rows = []
+        for i, k in enumerate(s1["outlets"], start=1):
+            r = im["per_label"][str(i)]
+            q1 = s1["outlets"][k]["Q_mean_m3s"]["p50"]
+            q2 = s2["outlets"][k]["Q_mean_m3s"]["p50"]
+            rows.append(
+                f"{NAMES[k]} & {r['area_km2']:.0f} & {r['ghsl_built_fraction']:.3f} & "
+                f"{r['worldcover_built_fraction']:.3f} & {q1:.2f} & {q2:.2f} & "
+                f"{s2['outlets'][k]['runoff_ratio_p50']:.2f}" + r" \\"
+            )
+        (out / "tab_impervious.tex").write_text("\n".join(rows) + "\n", "utf-8")
+        a = im["all_catchments"]
+        b1, b2 = s1["bay_total_mean_m3s"], s2["bay_total_mean_m3s"]
+        mac.update(
+            imGhsl=f"{a['ghsl_built_fraction']:.3f}",
+            imWc=f"{a['worldcover_built_fraction']:.3f}",
+            imArea=f"{a['area_km2']:,.0f}".replace(",", r"\,"),
+            imTotOne=f"{b1['p50']:.0f}",
+            imTotTwo=f"{b2['p50']:.0f}",
+            imTotTwoLo=f"{b2['p10']:.0f}",
+            imTotTwoHi=f"{b2['p90']:.0f}",
+            imMb=f"{s2['mass_balance_abs_max_mm']:.0e}",
+        )
+    (out / "ext_macros.tex").write_text(
+        "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
+    )
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -388,6 +529,7 @@ def main() -> int:
     (out / "tab_runs.tex").write_text("\n".join(rows) + "\n", "utf-8")
     discharge_tables(out, inv)
     gauge_tables(out)
+    extension_tables(out)
     print("tables written to", out)
     return 0
 

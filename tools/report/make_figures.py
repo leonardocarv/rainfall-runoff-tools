@@ -1602,6 +1602,114 @@ def fig_calibration(ctx: Ctx, out: Path) -> None:
     save(fig, out, "fig22_calibration.pdf")
 
 
+def _read_csv(path: Path) -> tuple[list[str], list[list[str]]]:
+    with open(path, encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    return rows[0], rows[1:]
+
+
+def fig_inea_2023(ctx: Ctx, out: Path) -> None:
+    """Uncalibrated and transferred GR4H vs INEA daily discharge, Apr 2023-Jan 2024 (D004)."""
+    import matplotlib.dates as mdates
+
+    gauges = (("cedae", "(a) Barragem da CEDAE (Macacu)"), ("japuiba", "(b) Japuíba (Macacu)"))
+    if not all(
+        (ROOT / "runs" / f"inea_{g}_2023" / "daily_comparison.csv").exists() for g, _ in gauges
+    ):
+        print("skip fig23 (no INEA 2023 runs)")
+        return
+    fig, axs = plt.subplots(2, 1, figsize=(7.0, 4.6), sharex=True, gridspec_kw=dict(hspace=0.18))
+    for ax, (g, title) in zip(axs, gauges, strict=True):
+        _, rows = _read_csv(ROOT / "runs" / f"inea_{g}_2023" / "daily_comparison.csv")
+        d = np.array([r[0] for r in rows], dtype="datetime64[D]")
+        obs, lo, med, hi = (np.array([float(r[i]) for r in rows]) for i in (1, 2, 3, 4))
+        full = np.arange(d[0], d[-1] + 1)
+        pos = np.searchsorted(d, full)
+        have = (pos < d.size) & (d[np.minimum(pos, d.size - 1)] == full)
+
+        def on_full(
+            v: np.ndarray, have: np.ndarray = have, pos: np.ndarray = pos, n: int = full.size
+        ) -> np.ndarray:
+            x = np.full(n, np.nan)
+            x[have] = v[pos[have]]
+            return x
+
+        ax.fill_between(full, on_full(lo), on_full(hi), color=SLOT[0], alpha=0.25, lw=0, step="mid")
+        ax.plot(
+            full,
+            on_full(med),
+            color=SLOT[0],
+            lw=0.9,
+            drawstyle="steps-mid",
+            label="uncalibrated (median, 10–90 %)",
+        )
+        tf = ROOT / "runs" / f"inea_{g}_2023_from_59240000" / "daily_comparison.csv"
+        if tf.exists():
+            _, tr_rows = _read_csv(tf)
+            tmed = np.array([float(r[3]) for r in tr_rows])
+            ax.plot(
+                full,
+                on_full(tmed),
+                color=SLOT[1],
+                lw=0.9,
+                drawstyle="steps-mid",
+                label="transferred from Parque Ribeira (median)",
+            )
+        ax.plot(
+            full, on_full(obs), color=INK, lw=0.8, drawstyle="steps-mid", label="observed (INEA)"
+        )
+        ax.set_yscale("log")
+        ax.set_ylabel("m$^3$ s$^{-1}$", fontsize=7)
+        ax.set_title(title, fontsize=7.5, color=INK2, loc="left")
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.tick_params(labelsize=6.5, length=2)
+        ax.grid(axis="y", color=GRID, lw=0.4)
+        ax.set_axisbelow(True)
+    axs[0].legend(
+        loc="lower center", bbox_to_anchor=(0.5, 1.1), fontsize=6.2, ncol=3, frameon=False
+    )
+    axs[1].xaxis.set_major_locator(mdates.MonthLocator())
+    axs[1].xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+    save(fig, out, "fig23_inea_2023.pdf")
+
+
+def fig_wb_audit(ctx: Ctx, out: Path) -> None:
+    """(P - Q)/ET0 per gauge-year, with ERA5 and with gauge rainfall (D016)."""
+    f = ROOT / "runs" / "water_balance_audit" / "water_balance.csv"
+    if not f.exists():
+        print("skip fig24 (no audit)")
+        return
+    with open(f, encoding="utf-8") as fh:
+        rows = [r for r in csv.DictReader(fh) if r["Q_mm"] and r["resid_over_ET0_era5"]]
+    labels = [
+        f"{r['series'].replace('INEA ', '').replace('ANA 59240000 ', 'ANA ')} {r['year']}"
+        for r in rows
+    ]
+    y = np.arange(len(rows))[::-1]
+    fig, ax = plt.subplots(figsize=(6.2, 0.17 * len(rows) + 0.9))
+    ax.axvspan(0.6, 1.0, color="#eef4ea", lw=0, zorder=0)
+    for yi, r in zip(y, rows, strict=True):
+        e = float(r["resid_over_ET0_era5"])
+        g = float(r["resid_over_ET0_gauge"]) if r["resid_over_ET0_gauge"] else None
+        if g is not None:
+            ax.plot([e, g], [yi, yi], color=NEUTRAL, lw=0.8, zorder=1)
+            ax.scatter(g, yi, s=18, color=INK, zorder=3, lw=0)
+        ax.scatter(e, yi, s=18, facecolor="white", edgecolor=SLOT[0], lw=1.0, zorder=2)
+    ax.scatter([], [], s=18, facecolor="white", edgecolor=SLOT[0], lw=1.0, label="ERA5 rain")
+    ax.scatter([], [], s=18, color=INK, lw=0, label="gauge rain")
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=6)
+    ax.set_xlabel("(P − Q) / ET$_0$", fontsize=7)
+    ax.axvline(1.0, color=INK2, lw=0.5, ls=(0, (3, 2)))
+    ax.legend(loc="upper right", fontsize=6.5, frameon=False)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.tick_params(axis="x", labelsize=6.5, length=2)
+    ax.tick_params(axis="y", length=0)
+    ax.grid(axis="x", color=GRID, lw=0.4)
+    ax.set_axisbelow(True)
+    save(fig, out, "fig24_water_balance_audit.pdf")
+
+
 def main() -> int:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -1631,6 +1739,8 @@ def main() -> int:
         fig_gauge,
         fig_rain_check,
         fig_calibration,
+        fig_inea_2023,
+        fig_wb_audit,
     ]
     for f in figs:
         if not only or f.__name__ in only:
