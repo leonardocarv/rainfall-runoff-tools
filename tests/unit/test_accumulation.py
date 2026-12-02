@@ -155,8 +155,7 @@ def test_non_finite_totals_are_missing():
     [
         (np.array([T0, "NaT"], dtype="datetime64[s]"), np.array([T0 + H, T0 + 2 * H])),
         (np.array([T0, T0]), np.array([T0 + H, "NaT"], dtype="datetime64[s]")),
-        (np.array(["2024-01-01T00:00:00.5"], dtype="datetime64[ms]"),
-         np.array([T0 + H])),
+        (np.array(["2024-01-01T00:00:00.5"], dtype="datetime64[ms]"), np.array([T0 + H])),
     ],
 )
 def test_bad_times_rejected(starts, ends):

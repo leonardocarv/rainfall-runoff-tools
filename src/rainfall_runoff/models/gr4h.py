@@ -26,7 +26,8 @@ catchments). Missing inputs are rejected: no gap filling, never zero.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
@@ -40,6 +41,42 @@ Array = npt.NDArray[np.float64]
 
 
 @dataclass(frozen=True)
+class GR4HState:
+    """Complete GR4H state for restarts (mm on the modelled area).
+
+    ``uh1``/``uh2`` are the pending unit-hydrograph contents (n1, M) and (n2, M);
+    ``imp_pending`` is the pending impervious direct runoff (n1, M) used by
+    :func:`rainfall_runoff.models.impervious.run_gr4h_impervious` (zeros otherwise).
+    A state is only valid with the same X4 values it was produced with.
+    """
+
+    s: Array  # (M,) production store
+    r: Array  # (M,) routing store
+    uh1: Array
+    uh2: Array
+    imp_pending: Array | None = None
+
+    def save(self, path: str | Path) -> None:
+        arrays = {"s": self.s, "r": self.r, "uh1": self.uh1, "uh2": self.uh2}
+        if self.imp_pending is not None:
+            arrays["imp_pending"] = self.imp_pending
+        tmp = Path(path).with_suffix(".part.npz")
+        np.savez(tmp, **arrays)  # type: ignore[arg-type]
+        tmp.replace(path)
+
+    @classmethod
+    def load(cls, path: str | Path) -> GR4HState:
+        with np.load(path) as z:
+            return cls(
+                s=z["s"],
+                r=z["r"],
+                uh1=z["uh1"],
+                uh2=z["uh2"],
+                imp_pending=z["imp_pending"] if "imp_pending" in z else None,
+            )
+
+
+@dataclass(frozen=True)
 class GR4HResult:
     q: Array  # (T, M) total discharge depth, mm per step
     ae: Array  # (T, M) actual evaporation, mm per step
@@ -49,6 +86,8 @@ class GR4HResult:
     uh_storage_end: Array  # (M,) water still in the unit hydrographs at the end
     s_start: Array
     r_start: Array
+    uh_storage_start: Array | None = None  # None means empty unit hydrographs at start
+    state_end: GR4HState | None = field(default=None, repr=False)
 
 
 def _s_curve_1(t: Array, x4: Array) -> Array:
@@ -93,9 +132,13 @@ def run_gr4h(
     x4: npt.ArrayLike,
     s0_fraction: float = 0.3,
     r0_fraction: float = 0.5,
+    state: GR4HState | None = None,
 ) -> GR4HResult:
     """Run GR4H. ``precip`` and ``pet`` are mm per hour, shape (T,) or (T, M);
-    parameters have shape (M,) (or scalars). Returns depths in mm per step."""
+    parameters have shape (M,) (or scalars). Returns depths in mm per step.
+
+    With ``state`` (from a previous run with the same parameters) the run continues
+    exactly where that run stopped; the initial fractions are then ignored."""
     x1a, x2a, x3a, x4a = (np.atleast_1d(np.asarray(v, dtype=np.float64)) for v in (x1, x2, x3, x4))
     m = max(x1a.size, x2a.size, x3a.size, x4a.size)
     x1a, x2a, x3a, x4a = (np.broadcast_to(v, (m,)).copy() for v in (x1a, x2a, x3a, x4a))
@@ -116,11 +159,20 @@ def run_gr4h(
         raise ValueError("precipitation and PET must be >= 0")
 
     o1, o2 = uh_ordinates(x4a)
-    uh1 = np.zeros_like(o1)
-    uh2 = np.zeros_like(o2)
-    s = s0_fraction * x1a
-    r = r0_fraction * x3a
+    if state is None:
+        uh1 = np.zeros_like(o1)
+        uh2 = np.zeros_like(o2)
+        s = s0_fraction * x1a
+        r = r0_fraction * x3a
+    else:
+        if state.uh1.shape != o1.shape or state.uh2.shape != o2.shape or state.s.shape != (m,):
+            raise ValueError("restart state does not match the parameter sets (X4 or members)")
+        uh1, uh2 = state.uh1.astype(np.float64), state.uh2.astype(np.float64)
+        s, r = state.s.astype(np.float64), state.r.astype(np.float64)
+        if np.any(s < 0) or np.any(r < 0) or np.any(uh1 < 0) or np.any(uh2 < 0):
+            raise ValueError("restart state has negative storages")
     s_start, r_start = s.copy(), r.copy()
+    uh_start = uh1.sum(axis=0) + uh2.sum(axis=0)
     q = np.empty((nt, m))
     ae = np.empty((nt, m))
     exch = np.empty((nt, m))
@@ -171,11 +223,13 @@ def run_gr4h(
         uh_storage_end=uh1.sum(axis=0) + uh2.sum(axis=0),
         s_start=s_start,
         r_start=r_start,
+        uh_storage_start=uh_start,
+        state_end=GR4HState(s=s.copy(), r=r.copy(), uh1=uh1.copy(), uh2=uh2.copy()),
     )
 
 
 def mass_balance_residual(p: npt.ArrayLike, res: GR4HResult) -> Array:
-    """P + exchange - AE - Q - ΔS - ΔR - UH storage, per ensemble member (mm)."""
+    """P + exchange - AE - Q - ΔS - ΔR - ΔUH storage, per ensemble member (mm)."""
     pa = np.asarray(p, dtype=np.float64)
     if pa.ndim == 1:
         pa = pa[:, None]
@@ -187,6 +241,6 @@ def mass_balance_residual(p: npt.ArrayLike, res: GR4HResult) -> Array:
         - res.q.sum(axis=0)
         - (res.s_end - res.s_start)
         - (res.r_end - res.r_start)
-        - res.uh_storage_end,
+        - (res.uh_storage_end - (0.0 if res.uh_storage_start is None else res.uh_storage_start)),
         dtype=np.float64,
     )

@@ -35,3 +35,21 @@ export:
   formats: [csv, netcdf]
   delft3d: true # D005 provisional: d3dops river spec names
   roms: false
+operational: # D018 approved 2026-12-02 (paths relative to this file)
+  catchments_raster: ../data/processed/ops_catchments_v3_b10/catchments_by_outlet.tif
+  catchments_table: guanabara/catchments_v3_b10.csv
+  parameter_table: guanabara/parameters_regional_v1.csv # tools/ops/build_regional_parameters.py
+  era5_dirs: [../data/raw/era5/timeseries_8var, ../data/raw/era5/hourly_8var]
+  era5_update_dir: ../data/raw/era5/timeseries_8var
+  gfs_dir: ../data/raw/gfs/nomads_0p25
+  state_dir: ../runs/ops/state
+  output_dir: ../runs/ops/output
+  log_dir: ../runs/ops/logs
+  bbox_nwse: [-22.0, -44.0, -23.25, -42.5] # same box as ERA5 (D003)
+  spinup_start_utc: 2020-01-01T00:00:00Z # 2020 warm-up as in the calibrations
+  forecast_hours: 120
+  max_cycle_age_hours: 24
+  bridge_max_days: 9 # NOMADS keeps ~10 days
+  era5_latency_days: 6 # ERA5T on the CDS ended 6 days before 2026-12-02
+  hindcast_days_in_product: 10
+  validated_outlets: [] # none of the 14 outlets has independent observed discharge

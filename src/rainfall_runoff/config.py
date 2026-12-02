@@ -136,6 +136,44 @@ class ExportConfig(_Strict):
     roms: bool = False
 
 
+class OperationalConfig(_Strict):
+    """Operational hindcast + forecast chain (D018). Paths relative to the config file."""
+
+    catchments_raster: Path
+    catchments_table: Path
+    parameter_table: Path
+    era5_dirs: list[Path]
+    era5_update_dir: Path
+    gfs_dir: Path
+    state_dir: Path
+    output_dir: Path
+    log_dir: Path
+    bbox_nwse: tuple[float, float, float, float]
+    spinup_start_utc: datetime
+    forecast_hours: int = Field(default=120, ge=1, le=120)
+    max_cycle_age_hours: int = Field(default=24, ge=0, le=72)
+    bridge_max_days: int = Field(default=9, ge=1, le=10)
+    era5_latency_days: int = Field(default=5, ge=0)
+    hindcast_days_in_product: int = Field(default=10, ge=0)
+    validated_outlets: list[str] = Field(default_factory=list)
+
+    @field_validator("spinup_start_utc")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(None):
+            raise ValueError("spinup_start_utc must be timezone-aware UTC")
+        if value.minute or value.second or value.microsecond:
+            raise ValueError("spinup_start_utc must be on the hour")
+        return value
+
+    @model_validator(mode="after")
+    def _box(self) -> OperationalConfig:
+        n, w, s, e = self.bbox_nwse
+        if not (n > s and e > w):
+            raise ValueError("bbox_nwse must be north > south and east > west")
+        return self
+
+
 class CaseConfig(_Strict):
     case_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
     region: RegionConfig
@@ -146,6 +184,7 @@ class CaseConfig(_Strict):
     paths: PathsConfig
     storage: StorageConfig | None = None
     export: ExportConfig = Field(default_factory=ExportConfig)
+    operational: OperationalConfig | None = None
     base_dir: Path = Field(default=Path("."), exclude=True)
 
     def resolve(self, path: Path) -> Path:

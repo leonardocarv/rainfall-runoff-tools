@@ -180,3 +180,21 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   (GFS forecast provider, Delft3D export, forecast/hindcast runs, state carryover, fallback,
   logs) is not implemented; open decisions X2 bounds, nested gauges, screen variant, c < 1;
   review items M-4..M-12; Gate 7 (clean-environment reproducibility, release review) pending.
+
+## 2026-12-02 — Gate 6 items 1–4 implemented (D018); Delft3D converter in deflt3d-operational (D074)
+- User: "implemente de 1 a 4 na sequencia…"; answers to four questions approved NOMADS, the
+  GFS 0–6 h bridge, the regional ensemble and the converter branch (D018 record, quotes).
+- Implemented: GFS NOMADS provider (verified on real cycles), ERA5 provider + CDS update,
+  catchment forcing, GR4H/impervious restart states, regional parameter ensemble (200 members),
+  standard product `rrt-discharge-csv/1`, operational chain with lock, logs, status.json and
+  exit codes (`docs/OPERATIONS.md`). Synthetic second case runs end to end with no core change
+  (`tests/unit/test_ops_synthetic_case.py`). Tests 118 passed; ruff and mypy clean.
+- ERA5 time series fetched 2024-02-02 … 2026-11-27 (CDS, ~33 MB; ERA5T ends 2026-11-26T23).
+- Independent review: 1 blocking (GFS radiation at dusk), 4 important, 11 minor; blocking and
+  important fixed, open minor items in D018. First real cycle after the fix: ok
+  (`runs/ops/output/cycles/2026120212`).
+- deflt3d-operational, branch `feat/rivers-rrt-series` (2 commits, not pushed): `series`
+  river method + `--river-series` (D074). Not wired into its `ops_cycle.sh` yet; Guanabara spec
+  still uses the D058 constants — next decision with the user.
+- Not done: scheduling is documented only (no cron installed); GFS vs ERA5 bias not assessed;
+  report not updated with Gate 6. Nothing pushed.

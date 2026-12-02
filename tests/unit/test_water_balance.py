@@ -6,8 +6,15 @@ from rainfall_runoff.models.base import WaterBalance, aggregate_balances
 
 
 def _wb(**kw):
-    base = dict(precipitation=10.0, external_inflow=0.0, evapotranspiration=2.0,
-                discharge=5.0, other_outflow=0.0, storage_start=100.0, storage_end=103.0)
+    base = dict(
+        precipitation=10.0,
+        external_inflow=0.0,
+        evapotranspiration=2.0,
+        discharge=5.0,
+        other_outflow=0.0,
+        storage_start=100.0,
+        storage_end=103.0,
+    )
     base.update(kw)
     return WaterBalance(**base)
 
@@ -58,8 +65,10 @@ def test_large_storage_does_not_widen_tolerance():
 
 
 def test_aggregate_catches_drift_and_discontinuity():
-    steps = [_wb(storage_start=100.0 + i * 3.0001, storage_end=100.0 + (i + 1) * 3.0001)
-             for i in range(1000)]
+    steps = [
+        _wb(storage_start=100.0 + i * 3.0001, storage_end=100.0 + (i + 1) * 3.0001)
+        for i in range(1000)
+    ]
     for s in steps:
         s.check(abs_tol=1e-3)  # each step within tolerance
     total = aggregate_balances(steps)

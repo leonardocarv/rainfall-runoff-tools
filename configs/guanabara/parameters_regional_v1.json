@@ -1,0 +1,75 @@
+{
+ "created_utc": "2026-12-02T18:28:29Z",
+ "decision": "D018 item 4 (approved 2026-12-02: 'Ensemble regional')",
+ "rule": "behavioural = calibration KGE within 0.05 of best; X4 scaled by Kirpich tc ratio, clipped to [0.6, 48] h",
+ "n_per_donor": 50,
+ "seed": 20261202,
+ "members": 200,
+ "donors": {
+  "cedae_era5": {
+   "run": "calib_cedae_era5",
+   "evaluated_params_sha256": "8b32b77b35163d2a5b45d26d3d00adad047ba58bd1427afe2885b87b84bcad47",
+   "tc_kirpich_h": 6.102290156559088,
+   "best_params": {
+    "X1_mm": 2779.7771976154418,
+    "X2_mm_per_h": 0.9872164830618759,
+    "X3_mm": 330.7021804713851,
+    "X4_h": 34.843552539098305
+   },
+   "calibration_period": [
+    "2021-01-01",
+    "2022-12-31"
+   ],
+   "validation_KGE": 0.7340611435693851
+  },
+  "cedae_era5_rev": {
+   "run": "calib_cedae_era5_rev",
+   "evaluated_params_sha256": "8eae20cb0c8afc587982c0f2ea8446a95ccfa8f2ef6d133c32538374df30a8ed",
+   "tc_kirpich_h": 6.102290156559088,
+   "best_params": {
+    "X1_mm": 2999.2599596781283,
+    "X2_mm_per_h": 0.20048068863403512,
+    "X3_mm": 155.93183535487137,
+    "X4_h": 30.593544542450587
+   },
+   "calibration_period": [
+    "2023-01-01",
+    "2024-01-30"
+   ],
+   "validation_KGE": 0.8012538049490417
+  },
+  "japuiba_era5": {
+   "run": "calib_japuiba_era5",
+   "evaluated_params_sha256": "d5408ce6652e69b11e2fc6ad292d15783ea366cb17d9a4a26b798e3d96d814f0",
+   "tc_kirpich_h": 2.9870081084912057,
+   "best_params": {
+    "X1_mm": 10.11714151474797,
+    "X2_mm_per_h": 0.891370101370621,
+    "X3_mm": 186.13869571483295,
+    "X4_h": 6.99523484989491
+   },
+   "calibration_period": [
+    "2021-01-01",
+    "2022-12-31"
+   ],
+   "validation_KGE": 0.6025150581437995
+  },
+  "japuiba_era5_rev": {
+   "run": "calib_japuiba_era5_rev",
+   "evaluated_params_sha256": "35d5c98728f7b8fc7331f6bf9692360d48e20f5f8cdf1f707267e6150719f9d9",
+   "tc_kirpich_h": 2.9870081084912057,
+   "best_params": {
+    "X1_mm": 250.2369621523309,
+    "X2_mm_per_h": 0.9992664507173081,
+    "X3_mm": 155.8576639330616,
+    "X4_h": 0.6214432524645481
+   },
+   "calibration_period": [
+    "2023-01-01",
+    "2024-01-30"
+   ],
+   "validation_KGE": 0.5976835211688976
+  }
+ },
+ "status": "UNVALIDATED for all 14 outlets (no independent discharge at the outlets)"
+}
