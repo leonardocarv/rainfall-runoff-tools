@@ -163,3 +163,12 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
 - Open for the user: X2 bounds and use of bound-hitting calibrations; nested gauges in D004;
   screen variant (monthly / paired hours); connected-fraction factor c < 1 (D015).
 - Other minor items (M-4..M-12) are listed in the review and not yet addressed.
+
+## 2026-12-02 — ML as an optional component: assessment (D017, proposed)
+- User added two presentations (ECMWF AIFL; SMHI hybrid E-HYPE + LSTM) and asked whether ML can
+  be optional and, if so, to search more references. Both catalogued with notes.
+- Assessment: yes as an optional, non-default plugin; core stays GR4H. Options A–D in D017
+  (A = hybrid residual post-processor pre-trained on a Brazilian large-sample set, recommended
+  first). 15 supplementary references (bibliographic data verified, full texts not yet read).
+- Awaiting user decision on option(s), on the large-sample dataset download plan (CABra /
+  CAMELS-BR / Caravan) and on the PyTorch/NeuralHydrology dependencies. Nothing downloaded.
