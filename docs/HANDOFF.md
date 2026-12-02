@@ -137,3 +137,16 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
 - Nothing adopted. Decisions for the user: rain representation (ERA5 volume + gauge timing?
   per-catchment scaling?), the screen rule, whether to extend ANA gauges 2019–2022 for
   Parque Ribeira. Report not yet updated with these runs; independent review pending; no push.
+
+## 2026-12-02 — decision ERA5 only; ANA 2019–2022; report updated (43 pages)
+- User: "1. Só era5. As outras opções aprovadas" → ERA5 is the only model rain (gauges are
+  diagnostic); INEA gauge-year screen approved for diagnostic use; ANA gauges 2019–2022
+  fetched; report updated; independent review approved.
+- ANA rain 2242009/14/16/24/25 for 2019–2022 fetched (2242016 empty in 2021, 36 days in 2020).
+  ANA discharge 59240000: 59 days in 2019, none 2020–2022 → Parque Ribeira audit cannot be
+  extended. Rain checks `runs/rain_check_59240000_{2019,2022}` and `_{2020,2021}_no2242016`.
+- Report: Section 7.10 `sec:gaugecal` (Tables 15–16), executive summary, data table, D003 row,
+  limitations, pending decisions, reproduction block. `make_tables.py` writes
+  `tab_calib_inea.tex`, `tab_rain_pr.tex`, macros `ci*`.
+- Note: ANA monthly records occasionally carry values on non-existent days (e.g. 368 "days");
+  readers match real dates so they are ignored.

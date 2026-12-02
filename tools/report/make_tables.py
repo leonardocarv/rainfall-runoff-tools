@@ -441,6 +441,57 @@ def extension_tables(out: Path) -> None:
             imTotTwoHi=f"{b2['p90']:.0f}",
             imMb=f"{s2['mass_balance_abs_max_mm']:.0e}",
         )
+    # ERA5 2019-2022 and calibration with INEA gauge rain (D003 addendum 2026-12-02)
+    rows = []
+    for split, cal_lab in (("", "2021–22 $\\to$ 2023"), ("_rev", "2023 $\\to$ 2021–22")):
+        for mode, rain_lab in (("era5", "ERA5"), ("inea", "INEA gauges")):
+            cells = []
+            for g in ("cedae", "japuiba"):
+                f = runs / f"calib_{g}_{mode}{split}" / "summary.json"
+                if not f.exists():
+                    cells += ["", "", "", ""]
+                    continue
+                q = json.loads(f.read_text("utf-8"))
+                c, v = q["calibration"], q["validation"]
+                cells += [
+                    _m(c["KGE"], ".2f"),
+                    _m(v["KGE"], ".2f"),
+                    _m(v["bias_pct"], "+.0f"),
+                    _m(v["r"], ".2f"),
+                ]
+            rows.append(f"{rain_lab} & {cal_lab} & " + " & ".join(cells) + r" \\")
+    (out / "tab_calib_inea.tex").write_text("\n".join(rows) + "\n", "utf-8")
+    for g, key in (("cedae", "Ced"), ("japuiba", "Jap")):
+        f = runs / f"calib_{g}_inea" / "summary.json"
+        if f.exists():
+            q = json.loads(f.read_text("utf-8"))
+            r_ = q["rain"]["calibration"]
+            yrs = r_["hours"] / 8760.0
+            mac[f"ci{key}Pg"] = f"{r_['P_mm_gauge_series'] / yrs:,.0f}".replace(",", r"\,")
+            mac[f"ci{key}Pe"] = f"{r_['P_mm_era5'] / yrs:,.0f}".replace(",", r"\,")
+            area = q["area_km2"]
+            mac[f"ci{key}Q"] = (
+                f"{q['obs_mean_m3s']['cal'] * 3.15576e7 / (area * 1e3):,.0f}".replace(",", r"\,")
+            )
+
+    # Parque Ribeira catchment rain: ERA5 vs ANA gauges by year
+    rows = []
+    for yr in range(2013, 2023):
+        name, note = f"rain_check_59240000_{yr}", ""
+        if yr in (2020, 2021):
+            name, note = f"rain_check_59240000_{yr}_no2242016", "$^{*}$"
+        f = runs / name / "summary.json"
+        if not f.exists():
+            continue
+        q = json.loads(f.read_text("utf-8"))
+        rows.append(
+            f"{yr}{note} & {q['days_compared']} & "
+            f"{q['catchment_gauges_thiessen']['total_mm']:.0f} & "
+            f"{q['catchment_era5']['total_mm']:.0f} & {q['ratio_era5_to_gauges']:.2f} & "
+            f"{q['r_daily_catchment']:.2f}" + r" \\"
+        )
+    (out / "tab_rain_pr.tex").write_text("\n".join(rows) + "\n", "utf-8")
+
     (out / "ext_macros.tex").write_text(
         "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()), "utf-8"
     )
