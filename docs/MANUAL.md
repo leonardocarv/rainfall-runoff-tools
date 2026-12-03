@@ -120,12 +120,12 @@ f_imp     = imp_lo + u_imp * (imp_hi - imp_lo)
 | Outlet inventory (14 Delft3D river boundaries) | `configs/guanabara/outlets_delft3d.csv` | yes |
 | Catchment table | `configs/guanabara/catchments_v3_b10.csv` | yes |
 | Parameter table (200 members) and provenance | `configs/guanabara/parameters_regional_v1.{csv,json}` | yes |
-| Catchment raster (EPSG:32723, 30 m, 224 kB) | `data/processed/ops_catchments_v3_b10/catchments_by_outlet.tif` | **no** |
+| Catchment raster (EPSG:32723, 30 m, 224 kB) | `configs/guanabara/catchments_v3_b10.tif` | yes |
 | ERA5 files (box N −22, W −44, S −23.25, E −42.5) | `data/raw/era5/timeseries_8var/` (about 160 MB for 2013–2026) | **no** |
 
-`data/` and `runs/` are git-ignored. Ask the maintainer for a copy of the catchment raster.
-Rebuilding it takes the whole terrain chain (section 6.2, route B) plus the ANADEM and
-BC25 inputs.
+`data/` and `runs/` are git-ignored, so ERA5 must be fetched (below) or copied. The
+catchment raster is versioned. Rebuilding it takes the whole terrain chain (section 6.2,
+route B) plus the ANADEM and BC25 inputs.
 
 You can also leave ERA5 to the package: on the first cycle it fetches everything from
 `spinup_start_utc` (2020-01-01) in a single CDS request. That request can wait in the CDS
@@ -293,8 +293,8 @@ not package commands.
 3. `tools/pilot/discharge_pilot.py TERRAIN_RUN OUT_NAME` writes the per-outlet label raster
    `catchments_by_outlet.tif` and a `summary.json` with area, Kirpich tc and impervious
    bounds. It is otherwise an uncalibrated illustration.
-4. `tools/ops/build_regional_parameters.py` copies the raster into
-   `data/processed/ops_catchments_…/` and writes the catchment table. Its paths, donors and
+4. `tools/ops/build_regional_parameters.py` copies the raster into `configs/guanabara/`
+   and writes the catchment table. Its paths, donors and
    outlet file are constants at the top of the file. Copy the script for your case and edit
    them.
 
@@ -383,7 +383,7 @@ The other sections (`terrain`, `forcing`, `model`, `references`, `paths`, `stora
 
 ```yaml
 operational:
-  catchments_raster: ../data/processed/<case>_catchments/catchments_by_outlet.tif
+  catchments_raster: <case>/catchments.tif   # small label rasters can be versioned
   catchments_table: <case>/catchments.csv
   parameter_table: <case>/parameters_regional_v1.csv
   era5_dirs: [../data/raw/era5_<case>/timeseries_8var]   # all files here are read

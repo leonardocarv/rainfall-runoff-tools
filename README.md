@@ -35,11 +35,8 @@ rrt ops-cycle configs/guanabara.example.yaml        # one cycle: exit 0 ok, 3 de
 Each cycle writes its product to `runs/ops/output/cycles/<YYYYMMDDHH>/`, as
 `discharge.csv`, `outlets.csv` and `metadata.json`.
 
-To run it you need:
-- a Copernicus CDS account, with your own key in `~/.cdsapirc`, for ERA5;
-- the catchment raster, which is not in git (see `docs/MANUAL.md` §4.1).
-
-GFS needs no account.
+ERA5 needs a Copernicus CDS account, with your own key in `~/.cdsapirc`. GFS needs no
+account. The Guanabara catchment raster is versioned in `configs/guanabara/`.
 
 ## Documentation
 

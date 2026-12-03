@@ -80,3 +80,5 @@ tools are unchanged. The deflt3d-operational branch can be deleted unmerged.
   120 gfs_forecast). Hindcast 2021–2026 mean bay inflow 124 m3/s (Delft constants 151 m3/s);
   Guapi-Macacu 52 m3/s (CEDAE gauge observed 41–45 m3/s on 1,075 of its 1,266 km2).
   Not a validation: no outlet has independent observed discharge.
+- 2026-12-03: catchment label raster versioned at `configs/guanabara/catchments_v3_b10.tif`
+  (user: "versionar o raster"); same bytes as before, operational states unaffected.

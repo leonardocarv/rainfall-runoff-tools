@@ -207,3 +207,7 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   description updated. No code or scientific change.
 - `phase0-audit` merged into local `main`. Nothing pushed (needs explicit approval).
 - deflt3d-operational branch `feat/rivers-rrt-series` unchanged and unmerged.
+- User approved versioning the Guanabara catchment raster ("versionar o raster"):
+  `configs/guanabara/catchments_v3_b10.tif` (224 kB, SHA-256 15ca2953…, identical to the
+  former `data/processed/ops_catchments_v3_b10/` copy, so stored states stay valid); config,
+  `tools/ops/build_regional_parameters.py`, manual and README updated.

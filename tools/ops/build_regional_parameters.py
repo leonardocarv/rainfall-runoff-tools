@@ -10,7 +10,7 @@ Inputs (git-ignored, produced earlier in the project):
   runs/inea_{cedae,japuiba}_2023/gauge_catchment.tif    donor catchments (tc of the donor)
   data/processed/terrain_pilot_v3_b10/                  D8 pointer, accumulation, DEM
 Outputs:
-  data/processed/ops_catchments_v3_b10/catchments_by_outlet.tif (copy of the labels)
+  configs/guanabara/catchments_v3_b10.tif     copy of the labels (versioned, 2026-12-03)
   configs/guanabara/catchments_v3_b10.csv     outlet_id, label, area_km2, tc_h, imp bounds
   configs/guanabara/parameters_regional_v1.csv  pooled ensemble (src/rainfall_runoff/parameters.py)
   configs/guanabara/parameters_regional_v1.json provenance
@@ -73,9 +73,7 @@ def main() -> int:
     summ = json.loads((PILOT / "summary.json").read_text("utf-8"))
     if summ["terrain_run"] != "terrain_pilot_v3_b10":
         raise SystemExit("pilot labels are not from terrain_pilot_v3_b10")
-    out_dir = ROOT / "data/processed/ops_catchments_v3_b10"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(PILOT / "catchments_by_outlet.tif", out_dir / "catchments_by_outlet.tif")
+    shutil.copy2(PILOT / "catchments_by_outlet.tif", CFG / "catchments_v3_b10.tif")
     with open(CFG / "outlets_delft3d.csv", newline="", encoding="utf-8") as fh:
         ids = [r["outlet_id"] for r in csv.DictReader(fh)]
     with open(CFG / "catchments_v3_b10.csv", "w", newline="", encoding="utf-8") as fh:
