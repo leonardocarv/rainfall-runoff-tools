@@ -112,7 +112,7 @@ def _case(tmp: Path) -> Path:
 
 
 def _fake_gfs(monkeypatch: pytest.MonkeyPatch, missing: set[str]) -> None:
-    def complete(case: object, cycle: datetime, leads: range) -> bool:
+    def complete(case: object, cycle: datetime, leads: range, provider: str = "gfs") -> bool:
         return gfs.cycle_tag(cycle) not in missing
 
     def read_cycle(root: Path, cycle: datetime, leads: range) -> GriddedHours:
@@ -182,7 +182,7 @@ def test_cycle_end_to_end_and_restart(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def test_cycle_fails_cleanly_without_gfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = load_config(_case(tmp_path))
-    monkeypatch.setattr(ops, "_complete", lambda case, cycle, leads: False)
+    monkeypatch.setattr(ops, "_complete", lambda case, cycle, leads, provider="gfs": False)
     code = ops.ops_cycle(cfg, now=datetime(2030, 1, 12, 10, tzinfo=UTC), fetch_era5=False)
     status = yaml.safe_load((tmp_path / "out" / "status.json").read_text())
     assert code == 2 and status["status"] == "failed" and "GFS" in status["error"]

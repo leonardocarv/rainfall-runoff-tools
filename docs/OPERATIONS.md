@@ -59,11 +59,22 @@ river Rio_Guapi-Macacu boundary Rio_Guapi-Macacu series rio_guapi_macacu
 
 The build then needs `--river-series runs/ops/output/cycles/<cycle>`. This is not yet wired into its `ops_cycle.sh`.
 
+## IFS forecast (D022)
+
+With `forecast_provider: ifs` the forecast and the bridge use ECMWF IFS 0.25° open data; GFS
+is used only where an IFS cycle is missing (rows flagged `gfs_fallback`, run `degraded`).
+IFS steps are 3-hourly and split into hours (see `providers/ifs.py`). One forecast transfers
+about 160 MB from data.ecmwf.int (slow from some networks: several minutes); only cropped
+steps are kept in `ifs_dir`. The ECMWF server keeps about 3 days, so a chain that does not
+run for more than ~3 days will bridge the older part with GFS until it catches up.
+
 ## Limits that matter in operations
 
 - **River temperature is unvalidated (D019).** It comes from a lumped heat budget with assumed parameter ranges; no river temperature observation has been compared yet.
 
+- **Lowland outlets are probably overestimated.** At INEA Reta Nova the regional ensemble gave +270 % to +450 % bias (D021); only the Caceribu has its own table.
 - **No outlet is validated.** The 14 outlets have no independent observed discharge. The parameters are a regional ensemble from two upland gauges, transferred by Kirpich tc (D018 item 4).
+- **IFS/GFS are not bias-corrected**, and IFS hourly values are disaggregated from 3-h steps.
 - **The GFS forcing is not bias-corrected.** The model was calibrated with ERA5, and the forecast inherits any GFS-versus-ERA5 difference.
 - **GFS hourly rain comes in steps of 1/16 mm.** APCP is packed at 0.0625 mm. Totals are conserved, but small hourly amounts are quantised. Radiation is packed at 0.02–1 W m⁻², so small negative increments at dusk are rounding: they are set to 0 and counted (`*_rounded_to_zero`).
 - **One cycle at a time.** A lock on `state_dir/.lock` makes a second concurrent run exit with code 4 and do nothing.

@@ -222,3 +222,20 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   Independent review: the structure flattens the seasonal cycle (blocking, scientific; options
   for the user); software findings fixed. 38 INEA quality stations inside the catchments
   (metadata). Not merged to main; nothing pushed; d3dops converter for /2 not started.
+
+## 2026-12-03 — Colleague deliverables; D020 Imunana, D021 Caceribu, D022 IFS
+- User asked for: daily discharge.csv, a hindcast export since Sep 2026, and (if possible)
+  Imunana withdrawal, Caceribu calibration with INEA, IFS forecast. Answers: no scheduling;
+  6.4 m3/s constant; own parameters for the Caceribu; IFS 0.25° with disaggregation.
+- Default config back to discharge only (schema /1); temperature test config
+  `configs/guanabara.temperature-test.yaml` (runs/ops_d019). Packages in the user's Downloads:
+  `rrt_guanabara_discharge_20261203.zip` (v1, before D020/D021) and `_v2.zip`.
+- D020 implemented (constant 6.4 m3/s on rio_guapi_macacu; gauge 59248900 upstream of intake).
+- D021: ERA5 2007–2012 fetched (CDS); Reta Nova (59241200, 374 km2) calibrated both ways: KGE
+  cal/val 0.33/0.43 and 0.55/0.24, parameters at bounds; regional table was +272/+448 % biased
+  there. Own table `configs/guanabara/parameters_caceribu_v1.csv`; outlet tables in config.
+- D022: IFS provider (byte ranges, crop, hourly split), IFS→GFS fallback; live-tested; off in
+  the Guanabara config pending the access-plan approval.
+- Spin-up redone (runs/ops; previous runs kept as runs/ops_d018, runs/ops_d019). Cycle
+  2026120312 ok (GFS). Independent review of D020–D022: findings fixed or answered (D022).
+  Tests 142; ruff, mypy clean. Not merged to main; nothing pushed.

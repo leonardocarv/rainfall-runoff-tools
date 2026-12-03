@@ -1,0 +1,58 @@
+# D019 river-temperature TEST configuration (unvalidated; product rrt-discharge-csv/2).
+# Same case as guanabara.example.yaml with temperature on and its own run directories.
+case_id: guanabara
+region:
+  estuary_polygon: guanabara/estuary_delft3d_ldb.geojson # from Delft .ldb (docs/audit/PHASE2_TERRAIN_INPUTS.md)
+  outlet_inventory: guanabara/outlets_delft3d.csv # Delft3D model cells, unverified mouths (D005)
+  projected_crs: EPSG:32723 # D007 provisional, as Delft model D018
+terrain:
+  max_native_pixel_size_m: 30 # D011 approved 2026-11-30 (was 15)
+  source: anadem_v1 # D001 approved 2026-11-30 (RJ25 for comparison only)
+  conditioning_method: null
+forcing:
+  provider: era5 # hindcast; D003 provisional, as Delft model D053
+  forecast_provider: gfs # D003 provisional, as Delft model D062/D073
+  start_utc: null
+  end_utc: null
+  output_interval_minutes: 60 # proposed
+  bias_correction: none # D003 provisional: used as delivered (Delft D053-2a)
+model:
+  type: null
+  timestep_minutes: null
+  warmup_days: null
+  parameter_file: null
+references:
+  library_path: ../references/library # paths are relative to this file
+paths:
+  raw: ../data/raw
+  processed: ../data/processed
+  runs: ../runs
+  cache: ../data/cache
+storage: # D009 approved 2026-11-30 (GB = 10**9 bytes)
+  raw_gb: 15
+  processed_gb: 15
+  cache_gb: 10
+  ceiling_gb: 40
+export:
+  formats: [csv, netcdf]
+  delft3d: true # D005 provisional: d3dops river spec names
+  roms: false
+operational: # D018 approved 2026-12-02 (paths relative to this file)
+  catchments_raster: guanabara/catchments_v3_b10.tif # versioned (user 2026-12-03)
+  catchments_table: guanabara/catchments_v3_b10.csv
+  parameter_table: guanabara/parameters_regional_v1.csv # tools/ops/build_regional_parameters.py
+  temperature_parameter_table: guanabara/temperature_params_v1.csv # D019 test (unvalidated)
+  era5_dirs: [../data/raw/era5/timeseries_8var, ../data/raw/era5/hourly_8var]
+  era5_update_dir: ../data/raw/era5/timeseries_8var
+  gfs_dir: ../data/raw/gfs/nomads_0p25
+  state_dir: ../runs/ops_d019/state
+  output_dir: ../runs/ops_d019/output
+  log_dir: ../runs/ops_d019/logs
+  bbox_nwse: [-22.0, -44.0, -23.25, -42.5] # same box as ERA5 (D003)
+  spinup_start_utc: 2020-01-01T00:00:00Z # 2020 warm-up as in the calibrations
+  forecast_hours: 120
+  max_cycle_age_hours: 24
+  bridge_max_days: 9 # NOMADS keeps ~10 days
+  era5_latency_days: 6 # ERA5T on the CDS ended 6 days before 2026-12-02
+  hindcast_days_in_product: 10
+  validated_outlets: [] # none of the 14 outlets has independent observed discharge

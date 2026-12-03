@@ -1,0 +1,65 @@
+{
+ "created_utc": "2026-12-03T20:17:45Z",
+ "decision": "D021 (approved 2026-12-03: 'Par\u00e2metros pr\u00f3prios')",
+ "gauge_lat_lon": [
+  -22.7125,
+  -42.8066667
+ ],
+ "gauge_area_km2": 373.6287,
+ "gauge_tc_kirpich_h": 5.860158889418896,
+ "n_per_donor": 100,
+ "seed": 20261203,
+ "members": 200,
+ "donors": {
+  "calib_caceribu_retanova_era5": {
+   "evaluated_params_sha256": "a2e79f4ac77986dd93071ec94e5bbb3c383c73ad241dae2fcf292082ae4af10f",
+   "periods": {
+    "start": "2007-01-01T00",
+    "calibration": [
+     "2008-03-26",
+     "2011-12-31"
+    ],
+    "validation": [
+     "2012-01-01",
+     "2018-12-02"
+    ],
+    "cal_days": 1150,
+    "val_days": 1297
+   },
+   "best_params": {
+    "X1_mm": 2999.3338335303806,
+    "X2_mm_per_h": -1.9988028746734743,
+    "X3_mm": 15.340066165802064,
+    "X4_h": 47.98188171475677
+   },
+   "calibration_KGE": 0.33244620786285584,
+   "validation_KGE": 0.4319226478172119,
+   "validation_bias_pct": 11.212634856551285
+  },
+  "calib_caceribu_retanova_era5_rev": {
+   "evaluated_params_sha256": "129e4f13d231acd3b295b7b79ff6701e20c8f0a484a04674b34bee9af25dd523",
+   "periods": {
+    "start": "2007-01-01T00",
+    "calibration": [
+     "2012-01-01",
+     "2018-12-02"
+    ],
+    "validation": [
+     "2008-03-26",
+     "2011-12-31"
+    ],
+    "cal_days": 1297,
+    "val_days": 1150
+   },
+   "best_params": {
+    "X1_mm": 2478.435197918544,
+    "X2_mm_per_h": -1.0941007920059063,
+    "X3_mm": 5.13918928388417,
+    "X4_h": 31.044548816583667
+   },
+   "calibration_KGE": 0.5519714406347836,
+   "validation_KGE": 0.24250942784573104,
+   "validation_bias_pct": -11.46551850514157
+  }
+ }
+}

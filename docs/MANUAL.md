@@ -27,9 +27,14 @@ estuary, for use as river boundaries of a coastal model (Delft3D-4 today, ROMS l
 - **Model.** GR4H, the hourly GR4 model, plus a directly connected impervious-area
   component. It runs as a 200-member parameter ensemble for each outlet.
 - **Hindcast forcing.** ERA5 hourly reanalysis (Copernicus CDS), on the 0.25° grid.
-- **Forecast forcing.** NOAA GFS 0.25°, leads 0–120 h, from NOMADS.
+- **Forecast forcing.** ECMWF IFS 0.25° open data (D022; 3-hourly steps split into hours),
+  with NOAA GFS 0.25° from NOMADS as fallback; or GFS only (`forecast_provider: gfs`).
 - **ERA5 delay.** ERA5 arrives about 5–6 days late. That gap is filled with the first
-  six hours of each past GFS cycle, labelled `gfs_bridge`.
+  six hours of each past forecast cycle, labelled `ifs_bridge` or `gfs_bridge`.
+- **Abstractions (D020).** Constant withdrawals can be subtracted from an outlet; in
+  Guanabara 6.4 m³/s for the Imunana intake on the Guapi-Macacu.
+- **Outlet-specific parameters (D021).** An outlet with its own calibration (Caceribu, at
+  INEA Reta Nova) uses its own ensemble; the others use the regional one.
 - **Evapotranspiration.** FAO-56 hourly Penman–Monteith, computed from the same
   meteorological fields.
 - **River water temperature (optional, D019).** A lumped heat budget per outlet: inflow at
@@ -209,10 +214,15 @@ lead_time_h,q_mean_m3s,q_p10_m3s,q_p50_m3s,q_p90_m3s,n_members,quality_flag
 - Values are **interval means**. Every time is UTC, with a `Z` suffix.
 - `q_mean_m3s` is additive: you can sum it over outlets or average it over time.
 - `q_p10_m3s`, `q_p50_m3s` and `q_p90_m3s` are per-row percentiles. **Do not sum them.**
+- `forcing_kind` is `era5`, `ifs_bridge`, `ifs_forecast`, `gfs_bridge` or `gfs_forecast`.
 - `quality_flag` holds flags separated by `;`:
   - `unvalidated` — no independent observed discharge for the outlet;
-  - `fallback_bridge` — the hour was covered by leads 7–12 of an older GFS cycle;
-  - `old_cycle` — the forecast comes from an older cycle than usual.
+  - `fallback_bridge` — the hour was covered by leads 7–12 of the previous cycle (IFS or GFS);
+  - `old_cycle` — the forecast comes from an older cycle than usual;
+  - `gfs_fallback` — GFS was used because the IFS cycle was missing;
+  - `net_of_withdrawal` — the outlet's discharge is after a configured abstraction;
+  - `withdrawal_limited` — at least one member had less water than the abstraction that
+    hour (it was floored at zero).
 
 **Schema /2 (temperature enabled)** adds four columns after `q_p90_m3s`:
 - `t_mean_c` — water temperature at the outlet in °C, interval mean. It is the
@@ -381,6 +391,27 @@ Then set `temperature_parameter_table` in the YAML. The three parameters are:
 The ranges are project assumptions. Narrow them if you have local knowledge, for example
 open urban canals with no shade, or river temperature data.
 
+**Outlet-specific table (optional, D021).** When a gauge is close to an outlet's mouth,
+calibrate it (option a) and give that outlet its own table, keeping the regional table
+for the rest:
+
+```bash
+python tools/ops/build_outlet_parameters.py terrain_pilot_v3_b10 LAT LON \
+    configs/<case>/parameters_<outlet>_v1.csv calib_run_a calib_run_b --snap-cells 10
+```
+
+and in the YAML `outlet_parameter_tables: {<outlet_id>: <case>/parameters_<outlet>_v1.csv}`.
+
+**Abstractions (optional, D020).** Constant withdrawals go in the YAML:
+
+```yaml
+  withdrawals:
+    - {outlet_id: rio_x, name: intake_y, rate_m3s: 2.5, source: "where the number comes from"}
+```
+
+Check that the calibration gauge is upstream of the intake, otherwise the calibrated model
+already contains the abstraction.
+
 Whichever option you choose, list an outlet in `validated_outlets` **only** if it has
 independent observed discharge and you have checked the model against it.
 
@@ -426,6 +457,8 @@ operational:
   forecast_hours: 120                      # 1..120
   max_cycle_age_hours: 24
   bridge_max_days: 9                       # NOMADS keeps ~10 days
+  forecast_provider: ifs                   # or gfs (D022)
+  ifs_dir: ../data/raw/ifs_<case>/oper_0p25
   era5_latency_days: 6
   hindcast_days_in_product: 10
   validated_outlets: []
@@ -516,7 +549,10 @@ Logs are in `log_dir`. Every run also overwrites `status.json`.
 Read these before using the output for decisions.
 
 - **No outlet is validated in Guanabara.** The parameters are a regional ensemble from two
-  upland gauges.
+  upland gauges (Macacu). At INEA Reta Nova on the Caceribu that regional ensemble
+  overestimated discharge by +270 % to +450 % (D021); the Caceribu now has its own table,
+  but the other lowland outlets (Iguaçu, Sarapuí, Meriti, Irajá, Cunha, Guaxindiba …) have
+  no gauge and are probably overestimated too.
 - **GFS is not bias-corrected**, while the model was calibrated with ERA5.
 - **GFS rain is quantised.** APCP is packed in steps of 1/16 mm per hour. Totals are kept.
 - **ERA5T revisions are not propagated.** Stored states are not recomputed.
@@ -540,6 +576,7 @@ src/rainfall_runoff/
   parameters.py          regional ensemble and parameter table
   providers/era5.py      ERA5 reading and CDS fetch
   providers/gfs.py       NOMADS fetch and GRIB reading (eccodes)
+  providers/ifs.py       ECMWF open-data IFS fetch (byte ranges), crop, hourly split
   forcing/               de-accumulation, PET, area weights, catchment means
   models/                GR4H (with restart state) and impervious component
   temperature/heat.py    river water temperature (lumped heat budget, D019)

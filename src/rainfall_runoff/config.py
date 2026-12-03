@@ -136,6 +136,15 @@ class ExportConfig(_Strict):
     roms: bool = False
 
 
+class Withdrawal(_Strict):
+    """Constant abstraction subtracted from an outlet's discharge (D020)."""
+
+    outlet_id: str
+    name: str = Field(pattern=r"^[a-z0-9_]+$")
+    rate_m3s: float = Field(gt=0)
+    source: str = ""
+
+
 class OperationalConfig(_Strict):
     """Operational hindcast + forecast chain (D018). Paths relative to the config file."""
 
@@ -143,9 +152,13 @@ class OperationalConfig(_Strict):
     catchments_table: Path
     parameter_table: Path
     temperature_parameter_table: Path | None = None  # D019; None = discharge only
+    outlet_parameter_tables: dict[str, Path] = Field(default_factory=dict)  # D021
+    withdrawals: list[Withdrawal] = Field(default_factory=list)  # D020
     era5_dirs: list[Path]
     era5_update_dir: Path
     gfs_dir: Path
+    forecast_provider: Literal["gfs", "ifs"] = "gfs"  # D022: ifs with gfs fallback
+    ifs_dir: Path | None = None
     state_dir: Path
     output_dir: Path
     log_dir: Path
@@ -166,6 +179,12 @@ class OperationalConfig(_Strict):
         if value.minute or value.second or value.microsecond:
             raise ValueError("spinup_start_utc must be on the hour")
         return value
+
+    @model_validator(mode="after")
+    def _ifs_dir(self) -> OperationalConfig:
+        if self.forecast_provider == "ifs" and self.ifs_dir is None:
+            raise ValueError("forecast_provider ifs needs ifs_dir")
+        return self
 
     @model_validator(mode="after")
     def _box(self) -> OperationalConfig:

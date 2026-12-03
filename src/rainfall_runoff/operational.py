@@ -54,7 +54,7 @@ from rainfall_runoff.forcing.weights import area_weights
 from rainfall_runoff.models.gr4h import GR4HState, mass_balance_residual
 from rainfall_runoff.models.impervious import run_gr4h_impervious
 from rainfall_runoff.parameters import read_table
-from rainfall_runoff.providers import era5, gfs
+from rainfall_runoff.providers import era5, gfs, ifs
 from rainfall_runoff.temperature.heat import TemperatureParams, TemperatureState, run_temperature
 
 log = logging.getLogger("rrt.ops")
@@ -96,6 +96,8 @@ class Case:
     fingerprint: dict[str, str]
     temperature: TemperatureParams | None = None  # (M,) per member, D019
     tc_hours: npt.NDArray[np.float64] | None = None  # (K,)
+    withdrawal_m3s: npt.NDArray[np.float64] | None = None  # (K,) D020; None if none configured
+    outlet_flags: dict[str, list[str]] = field(default_factory=dict)
     _weights: dict[tuple[float, ...], npt.NDArray[np.float64]] = field(default_factory=dict)
 
     def path(self, p: Path) -> Path:
@@ -149,6 +151,36 @@ def load_case(cfg: CaseConfig) -> Case:
         "catchments_table_sha256": _sha(tab_path),
         "catchments_raster_sha256": _sha(cfg.resolve(op.catchments_raster)),
     }
+    for oid, rel in sorted(op.outlet_parameter_tables.items()):  # D021
+        if oid not in ids:
+            raise OpsError(f"outlet parameter table for unknown outlet {oid}")
+        opath = cfg.resolve(rel)
+        own = read_table(opath)
+        if own.size != table.size:
+            raise OpsError(
+                f"{oid}: outlet parameter table has {own.size} members, not {table.size}"
+            )
+        j = ids.index(oid)
+        r = cat[j]
+        one = own.for_outlets(
+            [float(r["tc_kirpich_h"])], [float(r["imp_lo"])], [float(r["imp_hi"])]
+        )
+        for key in params:
+            params[key][j] = one[key][0]
+        fp[f"outlet_parameter_table_sha256:{oid}"] = _sha(opath)
+    withdrawal = None
+    flags: dict[str, list[str]] = {}
+    if op.withdrawals:
+        withdrawal = np.zeros(len(ids))
+        for wd in op.withdrawals:
+            if wd.outlet_id not in ids:
+                raise OpsError(f"withdrawal {wd.name} on unknown outlet {wd.outlet_id}")
+            withdrawal[ids.index(wd.outlet_id)] += wd.rate_m3s
+            flags.setdefault(wd.outlet_id, ["net_of_withdrawal"])
+        fp["withdrawals"] = json.dumps(
+            [w.model_dump(include={"outlet_id", "name", "rate_m3s"}) for w in op.withdrawals],
+            sort_keys=True,
+        )
     tparams = None
     if op.temperature_parameter_table is not None:
         tpath = cfg.resolve(op.temperature_parameter_table)
@@ -172,6 +204,8 @@ def load_case(cfg: CaseConfig) -> Case:
         fp,
         temperature=tparams,
         tc_hours=tc,
+        withdrawal_m3s=withdrawal,
+        outlet_flags=flags,
     )
 
 
@@ -206,14 +240,30 @@ class StepResult:
     q: npt.NDArray[np.float64]  # (T, K, M) m³/s
     temp: npt.NDArray[np.float64] | None  # (T, K, M) °C
     state: ModelState
+    limited: npt.NDArray[np.bool_] | None = None  # (T, K) some member below the withdrawal
 
 
 def step(case: Case, g: GriddedHours, state: ModelState | None) -> StepResult:
     """Discharge and (if configured) water temperature for the hours of ``g``."""
     cf = forcing_for(case, g)
     q, q_slow, st = simulate(case, cf, state.gr4h if state else None)
+    limited = None
+    if case.withdrawal_m3s is not None:  # D020: abstraction, floored at zero
+        w = case.withdrawal_m3s[None, :, None]
+        limited = np.any((q < w) & (w > 0), axis=2)
+        short = np.maximum(w - q, 0.0)
+        if np.any(short > 0):
+            log.info(
+                "%s: withdrawal limited in %d member-hours, shortfall %.0f m3",
+                g.source,
+                int((short > 0).sum()),
+                float(short.sum() * 3600.0),
+            )
+        q_net = np.maximum(q - w, 0.0)
+        q_slow = np.minimum(q_slow, q_net)
+        q = q_net
     if case.temperature is None:
-        return StepResult(q, None, ModelState(st))
+        return StepResult(q, None, ModelState(st), limited)
     if state is not None and state.temp is None:
         raise OpsError("stored state has no temperature state; spin up again (new state_dir)")
     cm = meteo_for(case, g)
@@ -242,7 +292,7 @@ def step(case: Case, g: GriddedHours, state: ModelState | None) -> StepResult:
         ),
         state=state.temp if state else None,
     )
-    return StepResult(q, res.t_mean.reshape(nt, k, m), ModelState(st, res.state_end))
+    return StepResult(q, res.t_mean.reshape(nt, k, m), ModelState(st, res.state_end), limited)
 
 
 def simulate(
@@ -343,6 +393,7 @@ def store_hindcast(case: Case, st: DischargeStats) -> None:
         f = _month_file(case, mo)
         f.parent.mkdir(parents=True, exist_ok=True)
         names = ("mean", "p10", "p50", "p90") + (T_NAMES if st.has_temperature else ())
+        names += ("limited",) if st.limited is not None else ()
         new = {n: getattr(st, n)[sel] for n in names}
         ends = st.interval_end[sel]
         if f.exists():
@@ -367,6 +418,7 @@ def load_hindcast(case: Case, t0: np.datetime64, t1: np.datetime64) -> Discharge
     if want.size == 0:
         return None
     names = ("ends", "mean", "p10", "p50", "p90") + (T_NAMES if case.temperature else ())
+    names += ("limited",) if case.withdrawal_m3s is not None else ()
     parts: dict[str, list[np.ndarray]] = {n: [] for n in names}
     nm = None
     for mo in np.unique(want.astype("datetime64[M]")):
@@ -394,6 +446,7 @@ def load_hindcast(case: Case, t0: np.datetime64, t1: np.datetime64) -> Discharge
         forcing_kind=["era5"] * ends.size,
         reference_time=[None] * ends.size,
         flags=[""] * ends.size,
+        limited=np.concatenate(parts["limited"]) if "limited" in names else None,
         **{n: np.concatenate(parts[n]) for n in names if n in T_NAMES},
     )
 
@@ -440,7 +493,9 @@ def run_hindcast(case: Case) -> np.datetime64:
         n = g.interval_end.size
         store_hindcast(
             case,
-            DischargeStats.from_members(g.interval_end, r.q, ["era5"] * n, [None] * n, temp=r.temp),
+            DischargeStats.from_members(
+                g.interval_end, r.q, ["era5"] * n, [None] * n, temp=r.temp, limited=r.limited
+            ),
         )
         save_state(case, t1, state)  # after the statistics: a restart never skips stored hours
         t = t1
@@ -456,13 +511,40 @@ def _floor6(t: np.datetime64) -> np.datetime64:
     return out
 
 
-def _complete(case: Case, cycle: datetime, leads: range) -> bool:
-    root = case.path(case.op.gfs_dir)
-    rep = gfs.fetch_cycle(root, cycle, leads, _box(case))
+def _provider_root(case: Case, provider: str) -> Path:
+    if provider == "ifs":
+        if case.op.ifs_dir is None:
+            raise OpsError("forecast_provider ifs needs operational.ifs_dir")
+        return case.path(case.op.ifs_dir)
+    return case.path(case.op.gfs_dir)
+
+
+def _complete(case: Case, cycle: datetime, leads: range, provider: str = "gfs") -> bool:
+    root = _provider_root(case, provider)
+    if provider == "ifs":  # D022: 3-hourly steps bracketing the hourly leads
+        try:
+            rep = ifs.fetch_cycle(root, cycle, ifs.steps_for_leads(leads), _box(case))
+        except Exception as exc:  # any IFS problem: treat as missing, so GFS can stand in
+            log.warning("IFS %s unusable: %s", gfs.cycle_tag(cycle), exc)
+            return False
+    else:
+        rep = gfs.fetch_cycle(root, cycle, leads, _box(case))
     gfs.write_cycle_report(root, rep)
     if rep.missing:
-        log.info("GFS %s: missing leads %s", gfs.cycle_tag(cycle), rep.missing[:5])
+        log.info("%s %s: missing %s", provider, gfs.cycle_tag(cycle), rep.missing[:5])
     return rep.complete
+
+
+def _read(case: Case, provider: str, cycle: datetime, leads: range) -> GriddedHours:
+    root = _provider_root(case, provider)
+    if provider == "ifs":
+        return ifs.read_cycle(root, cycle, leads)
+    return gfs.read_cycle(root, cycle, leads)
+
+
+def _providers(case: Case) -> list[str]:
+    """Preferred forecast provider first, GFS as fallback (D022)."""
+    return ["ifs", "gfs"] if case.op.forecast_provider == "ifs" else ["gfs"]
 
 
 def _box(case: Case) -> gfs.BBox:
@@ -470,13 +552,32 @@ def _box(case: Case) -> gfs.BBox:
 
 
 def choose_cycle(case: Case, now: datetime) -> tuple[datetime, bool]:
-    """(cycle, degraded) — newest cycle with leads 0..H published."""
+    """(cycle, degraded) — newest cycle with leads 0..H published (first provider)."""
+    c, degraded, _ = choose_forecast(case, now)
+    return c, degraded
+
+
+PUBLICATION_DELAY_H = {"gfs": 3.5, "ifs": 7.0}  # IFS 12 UTC complete by 20:27 UTC (D022)
+
+
+def choose_forecast(case: Case, now: datetime) -> tuple[datetime, bool, str]:
+    """(cycle, old, provider): newest complete cycle of the preferred provider, else GFS.
+    ``old`` is True when the cycle is older than the provider's normal publication delay."""
     leads = range(0, case.op.forecast_hours + 1)
-    cands = gfs.latest_cycles(now, back_hours=case.op.max_cycle_age_hours)
-    for i, c in enumerate(cands):
-        if _complete(case, c, leads):
-            return c, i > 1  # the newest or the one before (normal publication delay)
-    raise OpsError(f"no complete GFS cycle within {case.op.max_cycle_age_hours} h")
+    provs = _providers(case)
+    for p in provs:
+        cands = gfs.latest_cycles(
+            now, back_hours=case.op.max_cycle_age_hours, delay_hours=PUBLICATION_DELAY_H[p]
+        )
+        for i, c in enumerate(cands):
+            if _complete(case, c, leads, p):
+                # the newest or the one before is the normal publication delay
+                return c, i > 1, p
+        if p != provs[-1]:
+            log.warning("no complete %s cycle; trying %s", p, provs[-1])
+    raise OpsError(
+        f"no complete {'/'.join(provs).upper()} cycle within {case.op.max_cycle_age_hours} h"
+    )
 
 
 @dataclass(frozen=True)
@@ -485,6 +586,7 @@ class Segment:
     leads: range
     kind: str
     flag: str
+    provider: str = "gfs"
 
 
 def plan_bridge(case: Case, t_era5: np.datetime64, cycle: datetime) -> list[Segment]:
@@ -502,19 +604,26 @@ def plan_bridge(case: Case, t_era5: np.datetime64, cycle: datetime) -> list[Segm
         first = int((max(b, t_era5) - b) / H) + 1
         last = int((min(b + np.timedelta64(6, "h"), tc) - b) / H)
         bdt = _dt(b)
-        if _complete(case, bdt, range(first - 1, last + 1)):
-            segs.append(Segment(bdt, range(first, last + 1), "gfs_bridge", ""))
+        prev = bdt - timedelta(hours=6)
+        provs = _providers(case)
+        for p in provs:
+            extra = [] if p == provs[0] else ["gfs_fallback"]
+            if _complete(case, bdt, range(first - 1, last + 1), p):
+                flag = ";".join(extra)
+                segs.append(Segment(bdt, range(first, last + 1), f"{p}_bridge", flag, p))
+                break
+            if _complete(case, prev, range(first + 5, last + 7), p):
+                flag = ";".join(["fallback_bridge", *extra])
+                segs.append(Segment(prev, range(first + 6, last + 7), f"{p}_bridge", flag, p))
+                break
         else:
-            prev = bdt - timedelta(hours=6)
-            if not _complete(case, prev, range(first + 5, last + 7)):
-                raise OpsError(f"bridge cycle {gfs.cycle_tag(bdt)} and its fallback are missing")
-            segs.append(Segment(prev, range(first + 6, last + 7), "gfs_bridge", "fallback_bridge"))
+            raise OpsError(f"bridge cycle {gfs.cycle_tag(bdt)} and its fallback are missing")
         b = b + np.timedelta64(6, "h")
     return segs
 
 
 def run_forecast(
-    case: Case, t_era5: np.datetime64, cycle: datetime
+    case: Case, t_era5: np.datetime64, cycle: datetime, provider: str = "gfs"
 ) -> tuple[DischargeStats, list[str]]:
     t_state, state = latest_state(case)
     if state is None:
@@ -522,19 +631,26 @@ def run_forecast(
     if t_state != t_era5:
         raise OpsError("latest ERA5 state does not match the ERA5 end")
     segs = plan_bridge(case, t_era5, cycle)
-    segs.append(Segment(cycle, range(1, case.op.forecast_hours + 1), "gfs_forecast", ""))
-    root = case.path(case.op.gfs_dir)
+    fflag = "gfs_fallback" if provider != _providers(case)[0] else ""
+    fleads = range(1, case.op.forecast_hours + 1)
+    segs.append(Segment(cycle, fleads, f"{provider}_forecast", fflag, provider))
     parts = []
     notes = []
     for s in segs:
-        g = gfs.read_cycle(root, s.cycle, s.leads)
+        g = _read(case, s.provider, s.cycle, s.leads)
         r = step(case, g, state)
         state = r.state  # bridge/forecast states are never saved
         n = g.interval_end.size
         ref = _t(s.cycle)
         parts.append(
             DischargeStats.from_members(
-                g.interval_end, r.q, [s.kind] * n, [ref] * n, [s.flag] * n, temp=r.temp
+                g.interval_end,
+                r.q,
+                [s.kind] * n,
+                [ref] * n,
+                [s.flag] * n,
+                temp=r.temp,
+                limited=r.limited,
             )
         )
         span = f"f{s.leads.start:03d}-f{s.leads.stop - 1:03d}"
@@ -576,11 +692,19 @@ def _model_text(case: Case) -> str:
     text = "GR4H + directly connected impervious fraction (D002, D015)"
     if case.temperature is not None:
         text += "; water temperature: lumped heat budget, unvalidated (D019)"
+    for w in case.op.withdrawals:
+        text += f"; minus {w.name} {w.rate_m3s:g} m3/s at {w.outlet_id} (D020)"
+    for oid in sorted(case.op.outlet_parameter_tables):
+        text += f"; own parameter table at {oid} (D021)"
     return text
 
 
 def _decisions(case: Case) -> list[str]:
-    return ["D002", "D003", "D015", "D018"] + (["D019"] if case.temperature else [])
+    out = ["D002", "D003", "D015", "D018"] + (["D019"] if case.temperature else [])
+    out += ["D020"] if case.op.withdrawals else []
+    out += ["D021"] if case.op.outlet_parameter_tables else []
+    out += ["D022"] if case.op.forecast_provider == "ifs" else []
+    return out
 
 
 def ops_cycle(cfg: CaseConfig, now: datetime | None = None, fetch_era5: bool = True) -> int:
@@ -617,12 +741,16 @@ def _ops_cycle_locked(
             status["era5_fetch"] = msg
         t_era5 = run_hindcast(case)
         status["era5_end_utc"] = iso(t_era5)
-        cycle, degraded = choose_cycle(case, now)
-        status["gfs_cycle_utc"] = iso(_t(cycle))
-        fc, notes = run_forecast(case, t_era5, cycle)
-        if degraded:  # an older cycle than normal: say so on every forecast row
+        cycle, old, provider = choose_forecast(case, now)
+        if provider == "gfs":
+            status["gfs_cycle_utc"] = iso(_t(cycle))  # key kept for compatibility
+        status["forecast_provider"] = provider
+        status["forecast_cycle_utc"] = iso(_t(cycle))
+        fc, notes = run_forecast(case, t_era5, cycle, provider)
+        degraded = old or provider != _providers(case)[0]
+        if old:  # an older cycle than normal: say so on every forecast row
             for i, kind in enumerate(fc.forcing_kind):
-                if kind == "gfs_forecast":
+                if kind.endswith("_forecast"):
                     fc.flags[i] = ";".join(x for x in (fc.flags[i], "old_cycle") if x)
         degraded = degraded or any("fallback" in n for n in notes)
         parts = []
@@ -642,7 +770,9 @@ def _ops_cycle_locked(
             "parameters": "regional ensemble, D018 item 4; all outlets unvalidated unless listed",
             "forcing": {
                 "era5_end_utc": iso(t_era5),
-                "gfs_cycle_utc": iso(_t(cycle)),
+                **({"gfs_cycle_utc": iso(_t(cycle))} if provider == "gfs" else {}),
+                "forecast_provider": provider,
+                "forecast_cycle_utc": iso(_t(cycle)),
                 "segments": notes,
             },
             "decisions": _decisions(case),
@@ -655,7 +785,13 @@ def _ops_cycle_locked(
             for r, a in zip(case.outlet_rows, case.area_km2, strict=True)
         ]
         paths = write_product(
-            prod, stats, case.outlet_ids, outlets, meta, validated=set(case.op.validated_outlets)
+            prod,
+            stats,
+            case.outlet_ids,
+            outlets,
+            meta,
+            validated=set(case.op.validated_outlets),
+            outlet_flags=case.outlet_flags,
         )
         status["product"] = {k: str(v) for k, v in paths.items()}
         code = 3 if degraded else 0
@@ -695,5 +831,11 @@ def export_hindcast(cfg: CaseConfig, start: datetime, end: datetime, out: Path) 
         **case.fingerprint,
     }
     return write_product(
-        out, st, case.outlet_ids, outlets, meta, validated=set(case.op.validated_outlets)
+        out,
+        st,
+        case.outlet_ids,
+        outlets,
+        meta,
+        validated=set(case.op.validated_outlets),
+        outlet_flags=case.outlet_flags,
     )

@@ -11,11 +11,15 @@ One product = three files in one directory:
 
   - discharge is the **mean over the interval** [start, end) in m³ s⁻¹, inflow ≥ 0;
   - ``forcing_kind``: ``era5`` (reanalysis), ``gfs_bridge`` (GFS leads 1–6 of past
-    cycles covering ERA5 latency), ``gfs_forecast``; forecast fields empty for ``era5``;
+    cycles covering ERA5 latency), ``gfs_forecast``, and with IFS as forecast provider (D022)
+    ``ifs_bridge``/``ifs_forecast``; forecast fields empty for ``era5``; flag ``gfs_fallback``
+    marks GFS rows used because IFS was missing;
   - ``q_mean_m3s`` is the ensemble mean (additive across outlets and in time, so
     volumes are conserved); p10/p50/p90 are per-outlet quantiles and are **not** additive;
   - ``quality_flag``: ``;``-separated tokens, always including ``unvalidated`` for
-    outlets without independent observed discharge;
+    outlets without independent observed discharge; ``net_of_withdrawal`` on outlets with a
+    configured abstraction and ``withdrawal_limited`` on hours where at least one member had
+    less discharge than the abstraction (floored at zero, D020);
   - schema /2 only: ``t_mean_c, t_p10_c, t_p50_c, t_p90_c`` after ``q_p90_m3s``: water
     temperature at the outlet (°C, interval mean). ``t_mean_c`` is the **discharge-weighted**
     ensemble mean, so ``q_mean * t_mean`` is the ensemble-mean heat flux (rho c omitted);
@@ -54,7 +58,7 @@ COLUMNS = (
     "n_members",
     "quality_flag",
 )
-KINDS = ("era5", "gfs_bridge", "gfs_forecast")
+KINDS = ("era5", "gfs_bridge", "gfs_forecast", "ifs_bridge", "ifs_forecast")
 SCHEMA_V2 = "rrt-discharge-csv/2"
 T_COLUMNS = ("t_mean_c", "t_p10_c", "t_p50_c", "t_p90_c")
 COLUMNS_V2 = COLUMNS[:10] + T_COLUMNS + COLUMNS[10:]
@@ -82,6 +86,7 @@ class DischargeStats:
     t_p10: npt.NDArray[np.float64] | None = None
     t_p50: npt.NDArray[np.float64] | None = None
     t_p90: npt.NDArray[np.float64] | None = None
+    limited: npt.NDArray[np.bool_] | None = None  # (T, K) a withdrawal was limited (D020)
 
     @property
     def has_temperature(self) -> bool:
@@ -92,6 +97,8 @@ class DischargeStats:
         present = [getattr(self, n) is not None for n in T_NAMES]
         if any(present) and not all(present):
             raise ValueError("temperature statistics must be all present or all absent")
+        if self.limited is not None and self.limited.shape != self.mean.shape:
+            raise ValueError("limited: wrong shape")
         if all(present):
             for n in T_NAMES:
                 a = getattr(self, n)
@@ -121,6 +128,7 @@ class DischargeStats:
         reference_time: list[np.datetime64 | None],
         flags: list[str] | None = None,
         temp: npt.NDArray[np.float64] | None = None,
+        limited: npt.NDArray[np.bool_] | None = None,
     ) -> DischargeStats:
         """``q`` (and optional water temperature ``temp``) have shape (T, K, M)."""
         p10, p50, p90 = np.percentile(q, [10, 50, 90], axis=2)
@@ -142,6 +150,7 @@ class DischargeStats:
             forcing_kind=forcing_kind,
             reference_time=reference_time,
             flags=flags if flags is not None else [""] * interval_end.size,
+            limited=limited,
             **tk,
         )
 
@@ -156,6 +165,9 @@ class DischargeStats:
             if parts[0].has_temperature
             else {}
         )
+        if len({p.limited is None for p in parts}) != 1:
+            raise ValueError("some parts have withdrawal flags and others do not")
+        lim = None if parts[0].limited is None else np.concatenate([p.limited for p in parts])
         t = np.concatenate([p.interval_end for p in parts])
         if np.any(np.diff(t) != np.timedelta64(1, "h")):
             raise ValueError("parts are not consecutive hours")
@@ -169,6 +181,7 @@ class DischargeStats:
             forcing_kind=sum((p.forcing_kind for p in parts), []),
             reference_time=sum((p.reference_time for p in parts), []),
             flags=sum((p.flags for p in parts), []),
+            limited=lim,
             **tk,
         )
 
@@ -180,6 +193,7 @@ def write_product(
     outlets: list[dict[str, str]],
     metadata: dict[str, Any],
     validated: set[str] | None = None,
+    outlet_flags: dict[str, list[str]] | None = None,
 ) -> dict[str, Path]:
     """Write discharge.csv, outlets.csv and metadata.json atomically into ``out_dir``."""
     validated = validated or set()
@@ -199,10 +213,13 @@ def write_product(
         w.writerow(COLUMNS_V2 if temp else COLUMNS)
         for k, oid in enumerate(outlet_ids):
             base_flag = [] if oid in validated else ["unvalidated"]
+            base_flag += (outlet_flags or {}).get(oid, [])
             for i, end in enumerate(stats.interval_end):
                 ref = stats.reference_time[i]
                 lead = "" if ref is None else str(int((end - ref) / one_h))
                 flags = base_flag + [f for f in stats.flags[i].split(";") if f]
+                if stats.limited is not None and stats.limited[i, k]:
+                    flags.append("withdrawal_limited")
                 tcols = [f"{getattr(stats, n)[i, k]:.3f}" for n in T_NAMES] if temp else []
                 w.writerow(
                     [

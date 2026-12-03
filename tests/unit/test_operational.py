@@ -275,14 +275,15 @@ def test_bridge_plan_and_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class Op:
         bridge_max_days = 9
+        forecast_provider = "gfs"
 
     class C:
         op = Op()
 
     published = {"2026112812", "2026112818", "2026112906"}  # 2026112900 missing
 
-    def complete(case: Any, cycle: datetime, leads: range) -> bool:
-        return gfs.cycle_tag(cycle) in published
+    def complete(case: Any, cycle: datetime, leads: range, provider: str = "gfs") -> bool:
+        return provider == "gfs" and gfs.cycle_tag(cycle) in published
 
     monkeypatch.setattr(ops, "_complete", complete)
     t_era5 = np.datetime64("2026-11-28T15", "s")
@@ -400,3 +401,34 @@ def test_fetch_stops_at_first_missing_lead(tmp_path: Path) -> None:
         sleep=lambda s: None,
     )
     assert len(calls) == 2 and rep.missing == list(range(1, 121))
+
+
+def test_bridge_prefers_ifs_then_gfs(monkeypatch: pytest.MonkeyPatch) -> None:
+    from rainfall_runoff import operational as ops
+
+    class Op:
+        bridge_max_days = 9
+        forecast_provider = "ifs"
+
+    class C:
+        op = Op()
+
+    ifs_pub = {"2026112818"}  # 12 and 06 UTC missing on IFS; 00 UTC only as fallback
+    gfs_pub = {"2026112812", "2026112818", "2026112900", "2026112906"}
+
+    def complete(case: Any, cycle: datetime, leads: range, provider: str = "gfs") -> bool:
+        return gfs.cycle_tag(cycle) in (ifs_pub if provider == "ifs" else gfs_pub)
+
+    monkeypatch.setattr(ops, "_complete", complete)
+    segs = ops.plan_bridge(
+        C(),  # type: ignore[arg-type]
+        np.datetime64("2026-11-28T15", "s"),
+        datetime(2026, 11, 29, 12, tzinfo=UTC),
+    )
+    got = [(gfs.cycle_tag(s.cycle), s.kind, s.flag) for s in segs]
+    assert got == [
+        ("2026112812", "gfs_bridge", "gfs_fallback"),
+        ("2026112818", "ifs_bridge", ""),
+        ("2026112818", "ifs_bridge", "fallback_bridge"),  # IFS 00 UTC missing: steps 6-12
+        ("2026112906", "gfs_bridge", "gfs_fallback"),
+    ]
