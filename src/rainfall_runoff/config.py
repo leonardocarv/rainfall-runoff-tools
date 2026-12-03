@@ -142,6 +142,7 @@ class OperationalConfig(_Strict):
     catchments_raster: Path
     catchments_table: Path
     parameter_table: Path
+    temperature_parameter_table: Path | None = None  # D019; None = discharge only
     era5_dirs: list[Path]
     era5_update_dir: Path
     gfs_dir: Path

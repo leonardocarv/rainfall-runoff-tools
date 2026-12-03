@@ -77,6 +77,43 @@ class CatchmentForcing:
     pet_negative_total_mm: float
 
 
+def _wmean(a: Array, w: Array) -> Array:
+    """Weighted catchment means (T, K); NaN when a cell the catchment uses is NaN."""
+    ok = np.isfinite(a)
+    out = np.einsum("tij,kij->tk", np.where(ok, a, 0.0), w)
+    bad = np.einsum("tij,kij->tk", (~ok).astype(float), (w > 0).astype(float))
+    return np.asarray(np.where(bad > 0, np.nan, out), dtype=np.float64)
+
+
+@dataclass(frozen=True)
+class CatchmentMeteo:
+    """Catchment-mean interval meteorology (T, K) for the water-temperature model (D019)."""
+
+    interval_end: npt.NDArray[np.datetime64]
+    t_air_c: Array  # 2 m air temperature
+    t_dew_c: Array  # 2 m dew point
+    wind_ms: Array  # 10 m wind speed
+    sw_wm2: Array  # downward short-wave flux, interval mean
+    lw_wm2: Array  # downward long-wave flux, interval mean
+    p_kpa: Array  # surface pressure
+
+
+def catchment_meteo(g: GriddedHours, weights: npt.ArrayLike) -> CatchmentMeteo:
+    """Catchment means of the fields the heat budget needs, same weights as P and ET0."""
+    w = np.asarray(weights, dtype=np.float64)
+    if w.shape[1:] != (g.lat.size, g.lon.size):
+        raise ValueError("weights do not match the forcing grid")
+    return CatchmentMeteo(
+        interval_end=g.interval_end,
+        t_air_c=_wmean(g.t2m_k - 273.15, w),
+        t_dew_c=_wmean(g.d2m_k - 273.15, w),
+        wind_ms=_wmean(np.hypot(g.u10, g.v10), w),
+        sw_wm2=_wmean(np.maximum(g.ssrd_j, 0.0) / 3600.0, w),
+        lw_wm2=_wmean(np.maximum(g.strd_j, 0.0) / 3600.0, w),
+        p_kpa=_wmean(g.sp_pa / 1000.0, w),
+    )
+
+
 def et0_grid(g: GriddedHours) -> Array:
     """FAO-56 hourly ET0 (mm) per grid cell; may be negative (dew)."""
     t_c = g.t2m_k - 273.15
@@ -102,15 +139,8 @@ def catchment_forcing(g: GriddedHours, weights: npt.ArrayLike) -> CatchmentForci
     tp = np.where(tiny, 0.0, tp)
     et0 = et0_grid(g)
 
-    def wmean(a: Array) -> Array:
-        ok = np.isfinite(a)
-        out = np.einsum("tij,kij->tk", np.where(ok, a, 0.0), w)
-        # a catchment is missing only if a cell it actually uses is missing
-        bad = np.einsum("tij,kij->tk", (~ok).astype(float), (w > 0).astype(float))
-        return np.where(bad > 0, np.nan, out)
-
-    p = wmean(tp)
-    e_raw = wmean(et0)
+    p = _wmean(tp, w)
+    e_raw = _wmean(et0, w)
     neg = e_raw < 0
     return CatchmentForcing(
         interval_end=g.interval_end,

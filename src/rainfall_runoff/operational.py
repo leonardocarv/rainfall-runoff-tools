@@ -12,7 +12,8 @@ One cycle (``rrt ops-cycle CONFIG``):
 4. **Bridge** — intervals from the ERA5 end to the cycle time come from leads 1–6 of each
    past cycle (fallback: leads 7–12 of the cycle before, flagged ``fallback_bridge``).
    Anything not covered stops the run. Bridge/forecast states are never saved.
-5. **Product** — standard discharge product (``rrt-discharge-csv/1``) with the last
+5. **Product** — standard discharge product (``rrt-discharge-csv/1``; ``/2`` with river
+   water temperature when ``temperature_parameter_table`` is configured, D019) with the last
    ``hindcast_days_in_product`` days of ERA5, the bridge and the forecast, labelled by
    ``forcing_kind``; ``status.json`` and a log file per run. Exit status: 0 ok,
    3 degraded (older cycle or fallback bridge), 2 failed, 4 another cycle holds the lock
@@ -41,13 +42,20 @@ import numpy.typing as npt
 import rasterio
 
 from rainfall_runoff.config import CaseConfig, OperationalConfig
-from rainfall_runoff.export.discharge import DischargeStats, iso, write_product
-from rainfall_runoff.forcing.meteo import CatchmentForcing, GriddedHours, catchment_forcing
+from rainfall_runoff.export.discharge import T_NAMES, DischargeStats, iso, write_product
+from rainfall_runoff.forcing.meteo import (
+    CatchmentForcing,
+    CatchmentMeteo,
+    GriddedHours,
+    catchment_forcing,
+    catchment_meteo,
+)
 from rainfall_runoff.forcing.weights import area_weights
 from rainfall_runoff.models.gr4h import GR4HState, mass_balance_residual
 from rainfall_runoff.models.impervious import run_gr4h_impervious
 from rainfall_runoff.parameters import read_table
 from rainfall_runoff.providers import era5, gfs
+from rainfall_runoff.temperature.heat import TemperatureParams, TemperatureState, run_temperature
 
 log = logging.getLogger("rrt.ops")
 H = np.timedelta64(1, "h")
@@ -86,6 +94,8 @@ class Case:
     params: dict[str, npt.NDArray[np.float64]]  # (K, M)
     members: int
     fingerprint: dict[str, str]
+    temperature: TemperatureParams | None = None  # (M,) per member, D019
+    tc_hours: npt.NDArray[np.float64] | None = None  # (K,)
     _weights: dict[tuple[float, ...], npt.NDArray[np.float64]] = field(default_factory=dict)
 
     def path(self, p: Path) -> Path:
@@ -139,7 +149,30 @@ def load_case(cfg: CaseConfig) -> Case:
         "catchments_table_sha256": _sha(tab_path),
         "catchments_raster_sha256": _sha(cfg.resolve(op.catchments_raster)),
     }
-    return Case(cfg, op, ids, rows, labels, label_ids, transform, crs, area, params, table.size, fp)
+    tparams = None
+    if op.temperature_parameter_table is not None:
+        tpath = cfg.resolve(op.temperature_parameter_table)
+        tparams = TemperatureParams.read(tpath)
+        if tparams.size != table.size:
+            raise OpsError("temperature and discharge parameter tables differ in members")
+        fp["temperature_parameter_table_sha256"] = _sha(tpath)
+    tc = np.array([float(r["tc_kirpich_h"]) for r in cat])
+    return Case(
+        cfg,
+        op,
+        ids,
+        rows,
+        labels,
+        label_ids,
+        transform,
+        crs,
+        area,
+        params,
+        table.size,
+        fp,
+        temperature=tparams,
+        tc_hours=tc,
+    )
 
 
 # ---------------------------------------------------------------- model and states
@@ -154,10 +187,68 @@ def forcing_for(case: Case, g: GriddedHours) -> CatchmentForcing:
     return cf
 
 
+def meteo_for(case: Case, g: GriddedHours) -> CatchmentMeteo:
+    cm = catchment_meteo(g, case.weights(g))
+    for name in ("t_air_c", "t_dew_c", "wind_ms", "sw_wm2", "lw_wm2", "p_kpa"):
+        if not np.all(np.isfinite(getattr(cm, name))):
+            raise OpsError(f"{g.source}: {name} missing for a catchment")
+    return cm
+
+
+@dataclass(frozen=True)
+class ModelState:
+    gr4h: GR4HState
+    temp: TemperatureState | None = None
+
+
+@dataclass(frozen=True)
+class StepResult:
+    q: npt.NDArray[np.float64]  # (T, K, M) m³/s
+    temp: npt.NDArray[np.float64] | None  # (T, K, M) °C
+    state: ModelState
+
+
+def step(case: Case, g: GriddedHours, state: ModelState | None) -> StepResult:
+    """Discharge and (if configured) water temperature for the hours of ``g``."""
+    cf = forcing_for(case, g)
+    q, q_slow, st = simulate(case, cf, state.gr4h if state else None)
+    if case.temperature is None:
+        return StepResult(q, None, ModelState(st))
+    if state is not None and state.temp is None:
+        raise OpsError("stored state has no temperature state; spin up again (new state_dir)")
+    cm = meteo_for(case, g)
+    k, m = len(case.outlet_ids), case.members
+    nt = q.shape[0]
+
+    def rep(a: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        return np.repeat(a, m, axis=1)  # (T, K) -> (T, K*M), outlet-major
+
+    assert case.tc_hours is not None
+    tp = case.temperature
+    res = run_temperature(
+        rep(cm.t_air_c),
+        rep(cm.t_dew_c),
+        rep(cm.wind_ms),
+        rep(cm.sw_wm2),
+        rep(cm.lw_wm2),
+        rep(cm.p_kpa),
+        rep(cf.precip_mm),
+        q.reshape(nt, k * m),
+        q_slow.reshape(nt, k * m),
+        np.repeat(case.tc_hours, m),
+        case.params["x4"].ravel(),
+        TemperatureParams(
+            *(np.tile(getattr(tp, n), k) for n in ("shade", "tau_factor", "depth_coef"))
+        ),
+        state=state.temp if state else None,
+    )
+    return StepResult(q, res.t_mean.reshape(nt, k, m), ModelState(st, res.state_end))
+
+
 def simulate(
     case: Case, cf: CatchmentForcing, state: GR4HState | None
-) -> tuple[npt.NDArray[np.float64], GR4HState]:
-    """Discharge (T, K, M) in m³/s and the end state."""
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], GR4HState]:
+    """Discharge and its slow (routing-store) part, (T, K, M) in m³/s, and the end state."""
     k, m = len(case.outlet_ids), case.members
     p = np.repeat(cf.precip_mm, m, axis=1)  # (T, K*M), outlet-major
     e = np.repeat(cf.pet_mm, m, axis=1)
@@ -175,27 +266,39 @@ def simulate(
     resid = np.abs(mass_balance_residual(p, res)).max()
     if not resid < MASS_TOL_MM * max(1.0, float(p.sum(axis=0).max())):
         raise OpsError(f"mass-balance residual {resid:.3g} mm")
-    q = res.q.reshape(-1, k, m) * case.area_km2[None, :, None] / 3.6
-    assert res.state_end is not None
-    return q, res.state_end
+    scale = case.area_km2[None, :, None] / 3.6
+    q = res.q.reshape(-1, k, m) * scale
+    assert res.state_end is not None and res.q_routed is not None
+    return q, res.q_routed.reshape(-1, k, m) * scale, res.state_end
 
 
 def _state_files(case: Case) -> list[Path]:
-    return sorted(case.path(case.op.state_dir).glob("era5_*.npz"))
+    return sorted(
+        f for f in case.path(case.op.state_dir).glob("era5_*.npz") if f.name.count(".") == 1
+    )
 
 
-def latest_state(case: Case) -> tuple[np.datetime64, GR4HState | None]:
+def _temp_file(f: Path) -> Path:
+    return f.with_name(f.stem + ".temp.npz")
+
+
+def latest_state(case: Case) -> tuple[np.datetime64, ModelState | None]:
     for f in reversed(_state_files(case)):
         if not f.with_suffix(".json").exists():
             raise OpsError(f"{f.name}: state without metadata")
         meta = json.loads(f.with_suffix(".json").read_text("utf-8"))
         if {k: meta.get(k) for k in case.fingerprint} != case.fingerprint:
             raise OpsError(f"{f.name}: state made with other parameters or catchments")
-        return np.datetime64(meta["time_utc"].rstrip("Z"), "s"), GR4HState.load(f)
+        temp = None
+        if case.temperature is not None:
+            if not _temp_file(f).exists():
+                raise OpsError(f"{f.name}: no temperature state")
+            temp = TemperatureState.load(_temp_file(f))
+        return np.datetime64(meta["time_utc"].rstrip("Z"), "s"), ModelState(GR4HState.load(f), temp)
     return _t(case.op.spinup_start_utc), None
 
 
-def save_state(case: Case, t: np.datetime64, st: GR4HState) -> Path:
+def save_state(case: Case, t: np.datetime64, st: ModelState) -> Path:
     d = case.path(case.op.state_dir)
     d.mkdir(parents=True, exist_ok=True)
     stem = "era5_" + str(np.datetime64(t, "h")).replace("-", "").replace(":", "")
@@ -204,10 +307,13 @@ def save_state(case: Case, t: np.datetime64, st: GR4HState) -> Path:
     tmp = f.with_suffix(".json.part")
     tmp.write_text(json.dumps(meta, indent=1), "utf-8")
     tmp.replace(f.with_suffix(".json"))  # metadata first: an .npz never exists without it
-    st.save(f)
+    if st.temp is not None:
+        st.temp.save(_temp_file(f))  # before the GR4H file, which marks the state complete
+    st.gr4h.save(f)
     for old in _state_files(case)[:-KEEP_STATES]:
         old.unlink()
         old.with_suffix(".json").unlink(missing_ok=True)
+        _temp_file(old).unlink(missing_ok=True)
     return f
 
 
@@ -220,16 +326,30 @@ def _month_file(case: Case, month: np.datetime64) -> Path:
     )
 
 
+def _fp_text(case: Case) -> str:
+    return json.dumps(case.fingerprint, sort_keys=True)
+
+
+def _check_stats_fingerprint(case: Case, f: Path, z: Any) -> None:
+    """Statistics from other parameter/catchment/temperature tables are never mixed."""
+    if "fingerprint" not in z.files or str(z["fingerprint"]) != _fp_text(case):
+        raise OpsError(f"{f.name}: hindcast statistics made with other tables; new output_dir")
+
+
 def store_hindcast(case: Case, st: DischargeStats) -> None:
     months = st.interval_end.astype("datetime64[M]")
     for mo in np.unique(months):
         sel = months == mo
         f = _month_file(case, mo)
         f.parent.mkdir(parents=True, exist_ok=True)
-        new = {n: getattr(st, n)[sel] for n in ("mean", "p10", "p50", "p90")}
+        names = ("mean", "p10", "p50", "p90") + (T_NAMES if st.has_temperature else ())
+        new = {n: getattr(st, n)[sel] for n in names}
         ends = st.interval_end[sel]
         if f.exists():
             with np.load(f) as z:
+                _check_stats_fingerprint(case, f, z)
+                if set(new) != set(z.files) - {"ends", "n_members", "fingerprint"}:
+                    raise OpsError(f"{f.name}: stored statistics have other variables")
                 keep = ~np.isin(z["ends"], ends)
                 ends = np.concatenate([z["ends"][keep], ends])
                 new = {n: np.concatenate([z[n][keep], new[n]]) for n in new}
@@ -237,7 +357,7 @@ def store_hindcast(case: Case, st: DischargeStats) -> None:
             ends = ends[order]
             new = {n: v[order] for n, v in new.items()}
         tmp = f.with_suffix(".part.npz")
-        np.savez(tmp, ends=ends, n_members=st.n_members, **new)
+        np.savez(tmp, ends=ends, n_members=st.n_members, fingerprint=_fp_text(case), **new)
         tmp.replace(f)
 
 
@@ -246,13 +366,17 @@ def load_hindcast(case: Case, t0: np.datetime64, t1: np.datetime64) -> Discharge
     want = np.arange(t0 + H, t1 + H, H)
     if want.size == 0:
         return None
-    parts: dict[str, list[np.ndarray]] = {n: [] for n in ("ends", "mean", "p10", "p50", "p90")}
+    names = ("ends", "mean", "p10", "p50", "p90") + (T_NAMES if case.temperature else ())
+    parts: dict[str, list[np.ndarray]] = {n: [] for n in names}
     nm = None
     for mo in np.unique(want.astype("datetime64[M]")):
         f = _month_file(case, mo)
         if not f.exists():
             return None
         with np.load(f) as z:
+            _check_stats_fingerprint(case, f, z)
+            if set(names) - set(z.files):
+                return None
             sel = np.isin(z["ends"], want)
             for n in parts:
                 parts[n].append(z[n][sel])
@@ -270,6 +394,7 @@ def load_hindcast(case: Case, t0: np.datetime64, t1: np.datetime64) -> Discharge
         forcing_kind=["era5"] * ends.size,
         reference_time=[None] * ends.size,
         flags=[""] * ends.size,
+        **{n: np.concatenate(parts[n]) for n in names if n in T_NAMES},
     )
 
 
@@ -310,11 +435,12 @@ def run_hindcast(case: Case) -> np.datetime64:
     while t < end:
         t1 = min(t + np.timedelta64(CHUNK_HOURS, "h"), end)
         g = era5.read_hours(era5_dirs(case), t, t1)
-        cf = forcing_for(case, g)
-        q, state = simulate(case, cf, state)
-        n = cf.interval_end.size
+        r = step(case, g, state)
+        state = r.state
+        n = g.interval_end.size
         store_hindcast(
-            case, DischargeStats.from_members(cf.interval_end, q, ["era5"] * n, [None] * n)
+            case,
+            DischargeStats.from_members(g.interval_end, r.q, ["era5"] * n, [None] * n, temp=r.temp),
         )
         save_state(case, t1, state)  # after the statistics: a restart never skips stored hours
         t = t1
@@ -402,12 +528,14 @@ def run_forecast(
     notes = []
     for s in segs:
         g = gfs.read_cycle(root, s.cycle, s.leads)
-        cf = forcing_for(case, g)
-        q, state = simulate(case, cf, state)  # bridge/forecast states are never saved
-        n = cf.interval_end.size
+        r = step(case, g, state)
+        state = r.state  # bridge/forecast states are never saved
+        n = g.interval_end.size
         ref = _t(s.cycle)
         parts.append(
-            DischargeStats.from_members(cf.interval_end, q, [s.kind] * n, [ref] * n, [s.flag] * n)
+            DischargeStats.from_members(
+                g.interval_end, r.q, [s.kind] * n, [ref] * n, [s.flag] * n, temp=r.temp
+            )
         )
         span = f"f{s.leads.start:03d}-f{s.leads.stop - 1:03d}"
         notes.append(f"{s.kind} {gfs.cycle_tag(s.cycle)} {span} {s.flag}".strip())
@@ -442,6 +570,17 @@ def _setup_log(case: Case, run_id: str) -> Path:
     log.addHandler(h)
     log.setLevel(logging.INFO)
     return f
+
+
+def _model_text(case: Case) -> str:
+    text = "GR4H + directly connected impervious fraction (D002, D015)"
+    if case.temperature is not None:
+        text += "; water temperature: lumped heat budget, unvalidated (D019)"
+    return text
+
+
+def _decisions(case: Case) -> list[str]:
+    return ["D002", "D003", "D015", "D018"] + (["D019"] if case.temperature else [])
 
 
 def ops_cycle(cfg: CaseConfig, now: datetime | None = None, fetch_era5: bool = True) -> int:
@@ -499,14 +638,14 @@ def _ops_cycle_locked(
             "case_id": cfg.case_id,
             "run_id": run_id,
             "created_utc": iso(np.datetime64(datetime.now(UTC).replace(tzinfo=None), "s")),
-            "model": "GR4H + directly connected impervious fraction (D002, D015)",
+            "model": _model_text(case),
             "parameters": "regional ensemble, D018 item 4; all outlets unvalidated unless listed",
             "forcing": {
                 "era5_end_utc": iso(t_era5),
                 "gfs_cycle_utc": iso(_t(cycle)),
                 "segments": notes,
             },
-            "decisions": ["D002", "D003", "D015", "D018"],
+            "decisions": _decisions(case),
             "git_revision": _git_revision(Path(__file__).resolve().parents[2]),
             **case.fingerprint,
             "degraded": degraded,
@@ -550,9 +689,9 @@ def export_hindcast(cfg: CaseConfig, start: datetime, end: datetime, out: Path) 
     ]
     meta = {
         "case_id": cfg.case_id,
-        "model": "GR4H + directly connected impervious fraction (D002, D015)",
+        "model": _model_text(case),
         "parameters": "regional ensemble, D018 item 4",
-        "decisions": ["D002", "D003", "D015", "D018"],
+        "decisions": _decisions(case),
         **case.fingerprint,
     }
     return write_product(

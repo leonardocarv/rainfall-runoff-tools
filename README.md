@@ -9,6 +9,8 @@ Guanabara Bay (Rio de Janeiro, 14 rivers).
 - **Hindcast forcing.** ERA5 hourly (Copernicus CDS).
 - **Forecast forcing.** NOAA GFS 0.25°, 0–120 h (NOMADS). Short-range GFS covers the ERA5
   delay and is labelled `gfs_bridge`.
+- **River temperature (D019).** An optional lumped heat budget per outlet, driven by the
+  same forcing; it adds water temperature to the product (`rrt-discharge-csv/2`).
 - **Output.** A standard long-format CSV product, `rrt-discharge-csv/1`, with ensemble mean
   and p10/p50/p90 discharge. Every row is labelled `era5`, `gfs_bridge` or `gfs_forecast`
   and carries quality flags.
@@ -16,7 +18,8 @@ Guanabara Bay (Rio de Janeiro, 14 rivers).
   deflt3d-operational, decision D074.
 
 > **Status.** The operational chain runs (D018). **No Guanabara outlet is validated
-> against independent observed discharge**, and GFS is not bias-corrected. See
+> against independent observed discharge**, the river temperature is not validated either,
+> and GFS is not bias-corrected. See
 > `docs/MANUAL.md` §9 before using the output.
 
 ## Quick start

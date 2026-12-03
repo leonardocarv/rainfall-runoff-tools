@@ -32,15 +32,20 @@ estuary, for use as river boundaries of a coastal model (Delft3D-4 today, ROMS l
   six hours of each past GFS cycle, labelled `gfs_bridge`.
 - **Evapotranspiration.** FAO-56 hourly Penman–Monteith, computed from the same
   meteorological fields.
-- **Output.** A standard CSV product, `rrt-discharge-csv/1`. Each coastal-model repository
-  converts it to its own input format; the package itself has no model-specific writers.
+- **River water temperature (optional, D019).** A lumped heat budget per outlet: inflow at
+  a mix of groundwater and rain temperatures, relaxed towards the equilibrium temperature of
+  the same ERA5/GFS fields, over a residence time tied to the catchment's travel time.
+- **Output.** A standard CSV product: `rrt-discharge-csv/1`, or `/2` when temperature is
+  enabled. Each coastal-model repository converts it to its own input format; the package
+  itself has no model-specific writers.
 
 What it does **not** do:
 - It does not validate discharge where nothing has been observed. Every outlet is flagged
   `unvalidated` unless the config lists it as validated against independent observed data.
 - It does not bias-correct GFS.
 - It does not handle tides, backwater, reservoirs or water transfers.
-- It does not produce water temperature.
+- Its water temperature is not validated: no river temperature observation has been
+  compared yet.
 
 ## 2. Installation
 
@@ -120,6 +125,7 @@ f_imp     = imp_lo + u_imp * (imp_hi - imp_lo)
 | Outlet inventory (14 Delft3D river boundaries) | `configs/guanabara/outlets_delft3d.csv` | yes |
 | Catchment table | `configs/guanabara/catchments_v3_b10.csv` | yes |
 | Parameter table (200 members) and provenance | `configs/guanabara/parameters_regional_v1.{csv,json}` | yes |
+| Temperature parameter table (200 members) and provenance | `configs/guanabara/temperature_params_v1.{csv,json}` | yes |
 | Catchment raster (EPSG:32723, 30 m, 224 kB) | `configs/guanabara/catchments_v3_b10.tif` | yes |
 | ERA5 files (box N −22, W −44, S −23.25, E −42.5) | `data/raw/era5/timeseries_8var/` (about 160 MB for 2013–2026) | **no** |
 
@@ -207,6 +213,12 @@ lead_time_h,q_mean_m3s,q_p10_m3s,q_p50_m3s,q_p90_m3s,n_members,quality_flag
   - `unvalidated` — no independent observed discharge for the outlet;
   - `fallback_bridge` — the hour was covered by leads 7–12 of an older GFS cycle;
   - `old_cycle` — the forecast comes from an older cycle than usual.
+
+**Schema /2 (temperature enabled)** adds four columns after `q_p90_m3s`:
+- `t_mean_c` — water temperature at the outlet in °C, interval mean. It is the
+  **discharge-weighted** ensemble mean, so `q_mean_m3s × t_mean_c` gives the mean heat
+  carried by the river. To combine outlets, weight their temperatures by discharge.
+- `t_p10_c`, `t_p50_c`, `t_p90_c` — per-outlet percentiles over the members.
 
 **`outlets.csv`** is the outlet inventory plus `label`, `area_km2` and the model area.
 
@@ -353,6 +365,22 @@ result as an unvalidated transfer, and say so in your decision log.
 **(c) Parameters from the literature or a prior range.** Build a `ParameterTable` by hand.
 Its columns are given in section 3. Set `tc_donor_h` to the tc that your X4 values refer to.
 
+**Temperature parameters (optional).** To get water temperature, write a table with one row
+per member of the parameter table:
+
+```bash
+python tools/ops/build_temperature_parameters.py configs/<case>/parameters_regional_v1.csv \
+    configs/<case>/temperature_params_v1.csv --seed 20261203
+```
+
+Then set `temperature_parameter_table` in the YAML. The three parameters are:
+- riparian shading of solar radiation, 0–0.6;
+- reach residence time as a fraction of the Kirpich tc, 0.25–1;
+- depth coefficient `c` in `h = c Q^0.4`, 0.15–0.45 m.
+
+The ranges are project assumptions. Narrow them if you have local knowledge, for example
+open urban canals with no shade, or river temperature data.
+
 Whichever option you choose, list an outlet in `validated_outlets` **only** if it has
 independent observed discharge and you have checked the model against it.
 
@@ -386,6 +414,7 @@ operational:
   catchments_raster: <case>/catchments.tif   # small label rasters can be versioned
   catchments_table: <case>/catchments.csv
   parameter_table: <case>/parameters_regional_v1.csv
+  temperature_parameter_table: <case>/temperature_params_v1.csv   # optional (D019)
   era5_dirs: [../data/raw/era5_<case>/timeseries_8var]   # all files here are read
   era5_update_dir: ../data/raw/era5_<case>/timeseries_8var
   gfs_dir: ../data/raw/gfs_<case>/nomads_0p25
@@ -454,6 +483,9 @@ branch `feat/rivers-rrt-series`. To use it:
    ```
 2. Build with `--river-series <product folder>`.
 
+The converter currently reads schema /1 only. Reading `/2` and the river temperature is a
+pending step in that repository (D019 step 5).
+
 The converter places each interval mean at its midpoint and interpolates linearly between
 midpoints. It refuses to run if the product does not cover the simulation period. It is not
 yet wired into that repository's `ops_cycle.sh`.
@@ -492,6 +524,9 @@ Read these before using the output for decisions.
   each cycle.
 - **NOMADS keeps about 10 days.** Outages longer than `bridge_max_days` stop the chain until
   ERA5 catches up.
+- **River temperature is unvalidated.** Its parameter ranges are assumptions. It ignores
+  tides and backwater at the mouths, effluents, reservoirs and heating of runoff by
+  pavements.
 - **Single-basin conceptual model per outlet.** There is no channel routing, tide or
   reservoir operation.
 
@@ -507,6 +542,7 @@ src/rainfall_runoff/
   providers/gfs.py       NOMADS fetch and GRIB reading (eccodes)
   forcing/               de-accumulation, PET, area weights, catchment means
   models/                GR4H (with restart state) and impervious component
+  temperature/heat.py    river water temperature (lumped heat budget, D019)
   terrain/flowpath.py    longest flow path, Kirpich tc
   export/discharge.py    rrt-discharge-csv/1 writer and reader
 configs/                 case files (guanabara.example.yaml, guanabara/)

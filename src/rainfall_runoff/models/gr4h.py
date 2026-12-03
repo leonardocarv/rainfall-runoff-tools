@@ -88,6 +88,7 @@ class GR4HResult:
     r_start: Array
     uh_storage_start: Array | None = None  # None means empty unit hydrographs at start
     state_end: GR4HState | None = field(default=None, repr=False)
+    q_routed: Array | None = field(default=None, repr=False)  # (T, M) routing-store outflow Qr
 
 
 def _s_curve_1(t: Array, x4: Array) -> Array:
@@ -174,6 +175,7 @@ def run_gr4h(
     s_start, r_start = s.copy(), r.copy()
     uh_start = uh1.sum(axis=0) + uh2.sum(axis=0)
     q = np.empty((nt, m))
+    q_rt = np.empty((nt, m))
     ae = np.empty((nt, m))
     exch = np.empty((nt, m))
 
@@ -212,6 +214,7 @@ def run_gr4h(
         a2 = np.where(q1 + f < 0, -q1, f)
         qd = np.maximum(q1 + f, 0.0)
         q[t] = qr + qd
+        q_rt[t] = qr
         exch[t] = a1 + a2
 
     return GR4HResult(
@@ -225,6 +228,7 @@ def run_gr4h(
         r_start=r_start,
         uh_storage_start=uh_start,
         state_end=GR4HState(s=s.copy(), r=r.copy(), uh1=uh1.copy(), uh2=uh2.copy()),
+        q_routed=q_rt,
     )
 
 

@@ -1,0 +1,24 @@
+{
+ "created_utc": "2026-12-03T19:26:59Z",
+ "decision": "D019 option A (approved 2026-12-03)",
+ "members": 200,
+ "seed": 20261203,
+ "sampling": "Latin hypercube, independent uniform per parameter",
+ "ranges": {
+  "shade": [
+   0.0,
+   0.6
+  ],
+  "tau_factor": [
+   0.25,
+   1.0
+  ],
+  "depth_coef": [
+   0.15,
+   0.45
+  ]
+ },
+ "ranges_status": "project assumptions; not calibrated (no river temperature data yet)",
+ "discharge_parameter_table": "configs/guanabara/parameters_regional_v1.csv",
+ "discharge_parameter_table_sha256": "66fbc898ad219b8b015d0d4838551572cf5f8ffbc0bf4e926c4e6b93bd90c0ba"
+}

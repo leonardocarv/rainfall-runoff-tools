@@ -1,4 +1,5 @@
-"""Standard discharge product ``rrt-discharge-csv/1`` (D018 item 2).
+"""Standard discharge product ``rrt-discharge-csv/1`` (D018 item 2) and
+``rrt-discharge-csv/2`` (/1 plus river water temperature, D019).
 
 One product = three files in one directory:
 
@@ -15,6 +16,10 @@ One product = three files in one directory:
     volumes are conserved); p10/p50/p90 are per-outlet quantiles and are **not** additive;
   - ``quality_flag``: ``;``-separated tokens, always including ``unvalidated`` for
     outlets without independent observed discharge;
+  - schema /2 only: ``t_mean_c, t_p10_c, t_p50_c, t_p90_c`` after ``q_p90_m3s``: water
+    temperature at the outlet (°C, interval mean). ``t_mean_c`` is the **discharge-weighted**
+    ensemble mean, so ``q_mean * t_mean`` is the ensemble-mean heat flux (rho c omitted);
+    mixing across outlets must weight by discharge. Percentiles are per outlet;
 * ``outlets.csv`` — the configured outlet inventory plus area and catchment label;
 * ``metadata.json`` — schema, units, time semantics, provenance and decisions.
 
@@ -50,6 +55,10 @@ COLUMNS = (
     "quality_flag",
 )
 KINDS = ("era5", "gfs_bridge", "gfs_forecast")
+SCHEMA_V2 = "rrt-discharge-csv/2"
+T_COLUMNS = ("t_mean_c", "t_p10_c", "t_p50_c", "t_p90_c")
+COLUMNS_V2 = COLUMNS[:10] + T_COLUMNS + COLUMNS[10:]
+T_NAMES = ("t_mean", "t_p10", "t_p50", "t_p90")
 
 
 def iso(t: np.datetime64) -> str:
@@ -69,9 +78,25 @@ class DischargeStats:
     forcing_kind: list[str]  # (T,)
     reference_time: list[np.datetime64 | None]  # (T,) GFS cycle or None
     flags: list[str]  # (T,) extra tokens ("" if none)
+    t_mean: npt.NDArray[np.float64] | None = None  # (T, K) °C, discharge-weighted (D019)
+    t_p10: npt.NDArray[np.float64] | None = None
+    t_p50: npt.NDArray[np.float64] | None = None
+    t_p90: npt.NDArray[np.float64] | None = None
+
+    @property
+    def has_temperature(self) -> bool:
+        return self.t_mean is not None
 
     def __post_init__(self) -> None:
         t = self.interval_end.size
+        present = [getattr(self, n) is not None for n in T_NAMES]
+        if any(present) and not all(present):
+            raise ValueError("temperature statistics must be all present or all absent")
+        if all(present):
+            for n in T_NAMES:
+                a = getattr(self, n)
+                if a.shape != self.mean.shape or not np.all(np.isfinite(a)):
+                    raise ValueError(f"{n}: wrong shape or missing values")
         for name in ("mean", "p10", "p50", "p90"):
             a = getattr(self, name)
             if a.shape[0] != t:
@@ -95,9 +120,18 @@ class DischargeStats:
         forcing_kind: list[str],
         reference_time: list[np.datetime64 | None],
         flags: list[str] | None = None,
+        temp: npt.NDArray[np.float64] | None = None,
     ) -> DischargeStats:
-        """``q`` has shape (T, K, M) in m³ s⁻¹."""
+        """``q`` (and optional water temperature ``temp``) have shape (T, K, M)."""
         p10, p50, p90 = np.percentile(q, [10, 50, 90], axis=2)
+        tk: dict[str, npt.NDArray[np.float64]] = {}
+        if temp is not None:
+            if temp.shape != q.shape:
+                raise ValueError("temperature and discharge shapes differ")
+            qs = q.sum(axis=2)
+            weighted = (q * temp).sum(axis=2) / np.where(qs > 0, qs, 1.0)
+            tk["t_mean"] = np.where(qs > 0, weighted, temp.mean(axis=2))
+            tk["t_p10"], tk["t_p50"], tk["t_p90"] = np.percentile(temp, [10, 50, 90], axis=2)
         return cls(
             interval_end=interval_end,
             mean=q.mean(axis=2),
@@ -108,12 +142,20 @@ class DischargeStats:
             forcing_kind=forcing_kind,
             reference_time=reference_time,
             flags=flags if flags is not None else [""] * interval_end.size,
+            **tk,
         )
 
     @staticmethod
     def concat(parts: Sequence[DischargeStats]) -> DischargeStats:
         if len({p.n_members for p in parts}) != 1:
             raise ValueError("parts have different member counts")
+        if len({p.has_temperature for p in parts}) != 1:
+            raise ValueError("some parts have temperature and others do not")
+        tk = (
+            {n: np.concatenate([getattr(p, n) for p in parts]) for n in T_NAMES}
+            if parts[0].has_temperature
+            else {}
+        )
         t = np.concatenate([p.interval_end for p in parts])
         if np.any(np.diff(t) != np.timedelta64(1, "h")):
             raise ValueError("parts are not consecutive hours")
@@ -127,6 +169,7 @@ class DischargeStats:
             forcing_kind=sum((p.forcing_kind for p in parts), []),
             reference_time=sum((p.reference_time for p in parts), []),
             flags=sum((p.flags for p in parts), []),
+            **tk,
         )
 
 
@@ -150,15 +193,17 @@ def write_product(
     }
     tmp = {k: p.with_name(p.name + ".part") for k, p in paths.items()}
     one_h = np.timedelta64(1, "h")
+    temp = stats.has_temperature
     with open(tmp["discharge"], "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, lineterminator="\n")
-        w.writerow(COLUMNS)
+        w.writerow(COLUMNS_V2 if temp else COLUMNS)
         for k, oid in enumerate(outlet_ids):
             base_flag = [] if oid in validated else ["unvalidated"]
             for i, end in enumerate(stats.interval_end):
                 ref = stats.reference_time[i]
                 lead = "" if ref is None else str(int((end - ref) / one_h))
                 flags = base_flag + [f for f in stats.flags[i].split(";") if f]
+                tcols = [f"{getattr(stats, n)[i, k]:.3f}" for n in T_NAMES] if temp else []
                 w.writerow(
                     [
                         oid,
@@ -171,6 +216,7 @@ def write_product(
                         f"{stats.p10[i, k]:.4f}",
                         f"{stats.p50[i, k]:.4f}",
                         f"{stats.p90[i, k]:.4f}",
+                        *tcols,
                         stats.n_members,
                         ";".join(flags),
                     ]
@@ -183,11 +229,13 @@ def write_product(
             w2.writerow(row)
     kinds = sorted(set(stats.forcing_kind))
     meta = {
-        "schema": SCHEMA,
-        "units": {"discharge": "m3 s-1", "lead_time": "h"},
+        "schema": SCHEMA_V2 if temp else SCHEMA,
+        "units": {"discharge": "m3 s-1", "lead_time": "h"}
+        | ({"water_temperature": "degC"} if temp else {}),
         "time": "UTC; discharge is the mean over [interval_start_utc, interval_end_utc)",
         "sign": "inflow to the receiving water body, >= 0",
-        "statistics": "q_mean = ensemble mean (additive); p10/p50/p90 per outlet (not additive)",
+        "statistics": "q_mean = ensemble mean (additive); p10/p50/p90 per outlet (not additive)"
+        + ("; t_mean = discharge-weighted ensemble mean (mix by discharge)" if temp else ""),
         "period": [iso(stats.interval_end[0] - one_h), iso(stats.interval_end[-1])],
         "forcing_kinds_present": kinds,
         "n_members": stats.n_members,
@@ -203,10 +251,11 @@ def write_product(
 def read_product(path: Path) -> tuple[list[dict[str, str]], dict[str, Any]]:
     """Rows of discharge.csv (as strings) and the metadata; checks the schema."""
     meta = json.loads((path / "metadata.json").read_text("utf-8"))
-    if meta.get("schema") != SCHEMA:
+    cols = {SCHEMA: COLUMNS, SCHEMA_V2: COLUMNS_V2}.get(meta.get("schema", ""))
+    if cols is None:
         raise ValueError(f"unsupported schema {meta.get('schema')!r}")
     with open(path / "discharge.csv", newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
-    if rows and tuple(rows[0]) != COLUMNS:
+    if rows and tuple(rows[0]) != cols:
         raise ValueError("unexpected columns")
     return rows, meta

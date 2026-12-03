@@ -23,7 +23,7 @@ What it does, in order (details in `src/rainfall_runoff/operational.py`):
    - Bridge and forecast states are never stored.
 5. **Product.** It writes `runs/ops/output/cycles/<YYYYMMDDHH>/{discharge.csv,outlets.csv,metadata.json}`.
    - The product holds the last `hindcast_days_in_product` days of ERA5, then the bridge, then the forecast.
-   - The format is `rrt-discharge-csv/1`, described in `docs/DATA_CONTRACTS.md`.
+   - The format is `rrt-discharge-csv/1`, described in `docs/DATA_CONTRACTS.md`; with `temperature_parameter_table` configured it is `rrt-discharge-csv/2`, which adds the river water temperature (D019).
 
 Each run also leaves:
 - a log at `runs/ops/logs/ops_<run>.log`;
@@ -60,6 +60,8 @@ river Rio_Guapi-Macacu boundary Rio_Guapi-Macacu series rio_guapi_macacu
 The build then needs `--river-series runs/ops/output/cycles/<cycle>`. This is not yet wired into its `ops_cycle.sh`.
 
 ## Limits that matter in operations
+
+- **River temperature is unvalidated (D019).** It comes from a lumped heat budget with assumed parameter ranges; no river temperature observation has been compared yet.
 
 - **No outlet is validated.** The 14 outlets have no independent observed discharge. The parameters are a regional ensemble from two upland gauges, transferred by Kirpich tc (D018 item 4).
 - **The GFS forcing is not bias-corrected.** The model was calibrated with ERA5, and the forecast inherits any GFS-versus-ERA5 difference.

@@ -39,6 +39,7 @@ operational: # D018 approved 2026-12-02 (paths relative to this file)
   catchments_raster: guanabara/catchments_v3_b10.tif # versioned (user 2026-12-03)
   catchments_table: guanabara/catchments_v3_b10.csv
   parameter_table: guanabara/parameters_regional_v1.csv # tools/ops/build_regional_parameters.py
+  temperature_parameter_table: guanabara/temperature_params_v1.csv # D019 (tools/ops/build_temperature_parameters.py)
   era5_dirs: [../data/raw/era5/timeseries_8var, ../data/raw/era5/hourly_8var]
   era5_update_dir: ../data/raw/era5/timeseries_8var
   gfs_dir: ../data/raw/gfs/nomads_0p25

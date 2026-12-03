@@ -211,3 +211,14 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   `configs/guanabara/catchments_v3_b10.tif` (224 kB, SHA-256 15ca2953…, identical to the
   former `data/processed/ops_catchments_v3_b10/` copy, so stored states stay valid); config,
   `tools/ops/build_regional_parameters.py`, manual and README updated.
+
+## 2026-12-03 — River temperature: literature audit and plan (D019 proposed)
+- User: "eu queria implementar aquela ideia de estimar a temperatura do rio. Audite na internet
+  papers e me apresente um plano". Web audit of 13 references (abstracts/repository pages;
+  full texts not read). Proposal D019 recorded; nothing implemented or downloaded.
+- User approved D019 option A and the plan ("pode seguir com o plano da opção A").
+  Implemented (D019 addendum): heat-budget temperature, product /2, states, tools, tests 131.
+  Spin-up from 2020 redone (old run kept in `runs/ops_d018/`); real cycle 2026120312 ok.
+  Independent review: the structure flattens the seasonal cycle (blocking, scientific; options
+  for the user); software findings fixed. 38 INEA quality stations inside the catchments
+  (metadata). Not merged to main; nothing pushed; d3dops converter for /2 not started.

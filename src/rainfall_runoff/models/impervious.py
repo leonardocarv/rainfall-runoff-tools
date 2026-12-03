@@ -89,4 +89,5 @@ def run_gr4h_impervious(
         r_start=w * perv.r_start,
         uh_storage_start=w * uh_perv_start + f * uh_imp_start,
         state_end=replace(perv_state, imp_pending=pend1),
+        q_routed=None if perv.q_routed is None else w * perv.q_routed,
     )
