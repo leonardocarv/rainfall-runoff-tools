@@ -1,22 +1,86 @@
-# Rainfall–Runoff Toolkit | Claude Code implementation starter
-This is an implementation specification, not an implemented hydrological model. Copy the contents (including `.claude`) into the existing repository after checking for conflicts. Put your articles in `references/library/` or set their location in the case config. Start Claude Code from the repository root and paste `START_PROMPT.md`. The initial task is an audit and decision proposal, not unattended implementation. All scientific choices below are candidates pending literature review and approval.
+# Rainfall–Runoff Toolkit (`rrt`)
+
+`rrt` produces hourly freshwater discharge at the river mouths of an estuary, for use as
+the river boundaries of coastal models. It is portable, and the first configured case is
+Guanabara Bay (Rio de Janeiro, 14 rivers).
+
+- **Model.** GR4H (hourly GR4) plus a directly connected impervious component, run as a
+  200-member parameter ensemble.
+- **Hindcast forcing.** ERA5 hourly (Copernicus CDS).
+- **Forecast forcing.** NOAA GFS 0.25°, 0–120 h (NOMADS). Short-range GFS covers the ERA5
+  delay and is labelled `gfs_bridge`.
+- **Output.** A standard long-format CSV product, `rrt-discharge-csv/1`, with ensemble mean
+  and p10/p50/p90 discharge. Every row is labelled `era5`, `gfs_bridge` or `gfs_forecast`
+  and carries quality flags.
+- **Coastal models.** Each model's repository converts the product. For Delft3D-4 that is
+  deflt3d-operational, decision D074.
+
+> **Status.** The operational chain runs (D018). **No Guanabara outlet is validated
+> against independent observed discharge**, and GFS is not bias-corrected. See
+> `docs/MANUAL.md` §9 before using the output.
 
 ## Quick start
-```bash
-unzip rainfall-runoff-toolkit-claude.zip -d /tmp/rr-bootstrap
-cd /path/to/rainfall-runoff-toolkit
-# inspect before copying; do not overwrite existing files
-cp -rn /tmp/rr-bootstrap/rainfall-runoff-toolkit/. .
-claude
-```
-Use `/project-audit`, `/reference-review`, `/terrain-workflow`, `/forcing-workflow`, `/hydrology-workflow`, `/validation-workflow`, `/release-review` and `/handoff-update` as appropriate. The slash commands are project skills. No credentials or data are bundled.
 
-## Development (Phase 1b skeleton)
 ```bash
-conda create -n rainfall-runoff --file conda-linux-64.lock      # exact environment (linux-64)
+conda create -n rainfall-runoff --file conda-linux-64.lock
 conda run -n rainfall-runoff pip install --no-deps --no-build-isolation -e .
 conda run -n rainfall-runoff python -m pytest -q
-conda run -n rainfall-runoff rrt validate-config configs/guanabara.example.yaml
-conda run -n rainfall-runoff rrt storage configs/guanabara.example.yaml
+
+conda activate rainfall-runoff
+rrt validate-config configs/guanabara.example.yaml
+rrt ops-hindcast configs/guanabara.example.yaml     # first spin-up from 2020 (~7 min)
+rrt ops-cycle configs/guanabara.example.yaml        # one cycle: exit 0 ok, 3 degraded, 2 failed, 4 locked
 ```
-Always use the activated environment (or `conda run`). If the env's python is called directly, a `PROJ_DATA` exported by another environment can break CRS lookups. No hydrological model is implemented yet; see `docs/HANDOFF.md` and `docs/DECISIONS.md`.
+
+Each cycle writes its product to `runs/ops/output/cycles/<YYYYMMDDHH>/`, as
+`discharge.csv`, `outlets.csv` and `metadata.json`.
+
+To run it you need:
+- a Copernicus CDS account, with your own key in `~/.cdsapirc`, for ERA5;
+- the catchment raster, which is not in git (see `docs/MANUAL.md` §4.1).
+
+GFS needs no account.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [`docs/MANUAL.md`](docs/MANUAL.md) | **Start here.** Installation, running Guanabara, product format, setting up a new basin, coupling, troubleshooting |
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Operational cycle step by step, scheduling example, operational limits |
+| [`docs/DATA_CONTRACTS.md`](docs/DATA_CONTRACTS.md) | Product and state file contracts |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) and `docs/decisions/` | Every scientific and data-source decision, with the approval record |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md) | Chronological work log |
+| `docs/report/` | Technical report (LaTeX) for the Guanabara pilot and calibration |
+| [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), [`docs/ROADMAP.md`](docs/ROADMAP.md) | Original specification and gates |
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `rrt validate-config CONFIG` | Check a case YAML |
+| `rrt storage CONFIG` | Report disk use against the configured budget |
+| `rrt ops-cycle CONFIG [--now T] [--no-era5-fetch]` | Run a full cycle: ERA5 update, hindcast, GFS bridge and forecast, product |
+| `rrt ops-hindcast CONFIG` | Advance the ERA5 state only |
+| `rrt ops-export-hindcast CONFIG START END OUT` | Write an ERA5-only product for a period |
+
+## Development
+
+- Tests: `python -m pytest -q`. A synthetic estuary is run end to end in
+  `tests/unit/test_ops_synthetic_case.py`.
+- Lint and type checks: `ruff check src tests` and `mypy src`.
+- Work with Claude Code follows `CLAUDE.md`, and the project skills live in `.claude/`.
+- Commits follow `type(scope): message`.
+
+Always use the activated environment, or `conda run -n rainfall-runoff`. If you call its
+python directly, a `PROJ_DATA` variable from another environment can break CRS lookups.
+
+## Data and licence
+
+- **No data are bundled.** `data/` and `runs/` are git-ignored.
+- **Source licences:**
+  - ERA5: Copernicus licence (CC-BY-4.0);
+  - GFS: US Government work, public domain;
+  - ANADEM, IBGE BC25, GHSL, ESA WorldCover and ANA/INEA observations: see their
+    decision records.
+- **This package's licence is not yet defined.** Ask the maintainer before you
+  redistribute it.

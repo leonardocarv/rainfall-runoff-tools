@@ -198,3 +198,12 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   still uses the D058 constants — next decision with the user.
 - Not done: scheduling is documented only (no cron installed); GFS vs ERA5 bias not assessed;
   report not updated with Gate 6. Nothing pushed.
+
+## 2026-12-03 — User manual, README, merge to main
+- User: "quero que você comite tudo e faça o merge para o main … faça um manual e deixe o
+  README atualizado … como implementar para guanabara e qualquer outras bacias".
+- Added `docs/MANUAL.md` (installation, Guanabara run, product, new-basin procedure, Delft3D
+  coupling, troubleshooting, limits); README rewritten for the current state; pyproject
+  description updated. No code or scientific change.
+- `phase0-audit` merged into local `main`. Nothing pushed (needs explicit approval).
+- deflt3d-operational branch `feat/rivers-rrt-series` unchanged and unmerged.

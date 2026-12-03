@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rainfall-runoff-tools"
 version = "0.0.1"
-description = "Portable rainfall-runoff toolkit for estuarine freshwater forcing (skeleton; no hydrological model yet)"
+description = "Portable rainfall-runoff toolkit for estuarine freshwater forcing (GR4H ensemble, ERA5 hindcast, GFS forecast)"
 readme = "README.md"
 requires-python = ">=3.12"
 # Runtime dependencies are provided by the conda environment (environment.yml,
