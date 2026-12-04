@@ -90,7 +90,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     cfg = load_config(args.config)
     d = Path(args.cycle_dir) if args.cycle_dir else latest_cycle_dir(cfg)
-    res = publish_cycle(cfg, d)
+    res = publish_cycle(cfg, d, replace=args.replace)
     print(f"{res.run_id} {'already published' if res.skipped else 'published'}")
     return 0
 
@@ -147,6 +147,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("publish", help="upload a cycle product (+ ERA5 hindcast) to the bucket")
     p.add_argument("config")
     p.add_argument("--cycle-dir", help="product folder (default: last successful cycle)")
+    p.add_argument(
+        "--replace", action="store_true", help="re-upload a cycle already published (new version)"
+    )
     p.set_defaults(func=_cmd_publish)
 
     p = sub.add_parser("ops-clean", help="delete local cycle products/caches older than N days")

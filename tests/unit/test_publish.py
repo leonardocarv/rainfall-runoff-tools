@@ -165,3 +165,16 @@ def test_clean_local_keeps_recent_and_non_cycle_folders(tmp_path: Path) -> None:
         "out/cycles/2030010100",
     ]
     assert (tmp_path / "out/cycles/2030011100").exists() and (tmp_path / "gfs/misc").exists()
+
+
+def test_publish_replace_removes_ready_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, cdir = _cycle(tmp_path, monkeypatch)
+    s3 = FakeS3()
+    deliver.publish_cycle(cfg, cdir, s3)  # type: ignore[arg-type]
+    s3.order.clear()
+    res = deliver.publish_cycle(cfg, cdir, s3, replace=True)  # type: ignore[arg-type]
+    assert not res.skipped
+    assert s3.order[0] == "DEL private/rivers/test/2030011206/_READY.json"
+    assert s3.order[-1] == "private/rivers/test/2030011206/_READY.json"

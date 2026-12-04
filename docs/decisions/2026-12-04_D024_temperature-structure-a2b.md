@@ -62,3 +62,5 @@ the observations, independent review, then merge to main (production at the next
   RMSE 2.44 °C vs lowest 2.39 °C for V1, seasonal contrast 5.81 vs observed 5.97 °C). Table
   `configs/guanabara/temperature_params_v3.csv` (seed 20261204), identical to the tested V3 table;
   the V2 table is not used. V3 is the variant fitted most closely to these non-independent samples.
+- Deployment 2026-12-04: the 08:30 UTC run had already published cycle 2026120400 with the D019
+  structure; `rrt publish --replace` (new) removes `_READY.json` first, re-uploads, writes it last.

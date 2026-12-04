@@ -76,7 +76,11 @@ def latest_cycle_dir(cfg: CaseConfig) -> Path:
 
 
 def publish_cycle(
-    cfg: CaseConfig, cycle_dir: Path, s3: S3Client | None = None, now: datetime | None = None
+    cfg: CaseConfig,
+    cycle_dir: Path,
+    s3: S3Client | None = None,
+    now: datetime | None = None,
+    replace: bool = False,
 ) -> Published:
     from rainfall_runoff import operational as ops
 
@@ -87,12 +91,15 @@ def publish_cycle(
     base = f"{pub.prefix.strip('/')}/{run_id}"
     existing, _ = s3.list(base + "/")
     if any(o.key == f"{base}/_READY.json" for o in existing):
-        log.info("%s already published", run_id)
-        return Published(run_id, [], True)
+        if not replace:
+            log.info("%s already published", run_id)
+            return Published(run_id, [], True)
+        s3.delete(f"{base}/_READY.json")  # consumers stop using the folder while it changes
+        log.info("%s: replacing the published cycle", run_id)
     meta = json.loads((cycle_dir / "metadata.json").read_text("utf-8"))
     era5_end = meta["forcing"]["era5_end_utc"]
     hc_dir = cycle_dir / "hindcast"
-    if not (hc_dir / "_DONE").exists():
+    if replace or not (hc_dir / "_DONE").exists() or (hc_dir / "_DONE").read_text() != era5_end:
         ops.export_hindcast(
             cfg,
             pub.hindcast_start_utc,
