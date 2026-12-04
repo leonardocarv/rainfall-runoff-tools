@@ -264,3 +264,7 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   (production). Production run archived in runs/ops_d023; spin-up redone (ERA5 to 2026-11-28);
   cycle 2026120400 re-run (degraded: part of the bridge still GFS) and republished with
   `rrt publish --replace`; R2 SHA-256 verified. Product metadata now lists D024.
+- 2026-12-04: report updated (user: "Atualize o relatório com tudo que foi feito e não está la"):
+  new sections Operational chain (D018, D020–D023) and River water temperature (D019, D024),
+  decision log D017–D024, summary, limitations, next steps, reproduction; figures fig25–fig27
+  from `tools/report/make_figures_ops.py`. PDF 52 pages, built with tectonic.

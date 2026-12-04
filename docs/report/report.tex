@@ -1,4 +1,4 @@
-% Rainfall–runoff toolkit: Guanabara Bay pilot — technical report (Phases 0–2)
+% Rainfall–runoff toolkit: Guanabara Bay — technical report (Phases 0–2 pilot, Gate 6 operations)
 % Build: tectonic report.tex   (figures: tools/report/make_figures.py; tables: make_tables.py)
 \documentclass[11pt,a4paper]{article}
 
@@ -69,11 +69,11 @@
 % ------------------------------------------------------------------ title
 \begin{titlepage}
 \vspace*{2.2cm}
-{\sffamily\color{blue1}\large\bfseries Technical report · Phases 0–3 (pilot)\par}
+{\sffamily\color{blue1}\large\bfseries Technical report · pilot and operational chain\par}
 \vspace{0.6cm}
 {\sffamily\bfseries\fontsize{23}{28}\selectfont\color{ink}
 Freshwater discharge into Guanabara Bay:\\[2pt]
-data, terrain, catchments and\\[2pt] first illustrative discharge\par}
+data, catchments, operational\\[2pt] discharge and water temperature\par}
 \vspace{0.6cm}
 {\large\color{ink2} A portable rainfall–runoff toolkit for estuarine forcing — first case study\par}
 \vspace{1.4cm}
@@ -82,9 +82,9 @@ data, terrain, catchments and\\[2pt] first illustrative discharge\par}
 {\sffamily\small\color{ink2}
 \begin{tabular}{@{}ll@{}}
 Author & Leonardo Carvalho\\
-Date & 1 December 2026\\
-Repository state & branch \code{phase0-audit} (not merged, not pushed)\\
-Status & working report: pilot results, \textbf{not validated} against observations\\
+Date & 4 December 2026\\
+Repository state & \code{main} (production; not pushed)\\
+Status & operational since 3 Dec 2026; \textbf{not validated} against observations\\
 \end{tabular}\par}
 \end{titlepage}
 
@@ -100,8 +100,9 @@ estuaries and delivers it to coastal models (Delft3D-4, later ROMS). Guanabara B
 Nothing regional is hard-coded: every case-specific item (polygon, outlets, river names, CRS, storage
 budget) lives in configuration files.
 
-This report covers the audit (Phase 0), the software skeleton (Phase 1b), the data acquired, and the
-first terrain pilot (Phase 2). The pilot conditions a \SI{30}{m} digital elevation model (DEM),
+This report covers the audit (Phase 0), the software skeleton (Phase 1b), the data acquired, the
+terrain pilot (Phase 2), the calibrations, and the operational chain that delivers hourly discharge
+and water temperature every day since 3 December 2026 (Sections~\ref{sec:ops}–\ref{sec:temp}). The pilot conditions a \SI{30}{m} digital elevation model (DEM),
 routes flow, and delineates the catchments that feed the 14 river boundaries of the operational
 Delft3D-4 Guanabara model.
 
@@ -146,6 +147,19 @@ network changes between years. The model uses ERA5 only (D003).
 \item \textbf{Impervious areas (Section~\ref{sec:imp}).} A directly connected impervious
 fraction, bounded by GHSL (roofs) and WorldCover (built-up), raises the median bay inflow from
 \imTotOne{} to \imTotTwo\,m$^3$\,s$^{-1}$; the urban western rivers rise 2.3–3.1 times. The upper (WorldCover) bound probably overstates the connected fraction.
+\item \textbf{Operational chain (Section~\ref{sec:ops}).} Every day at 08:30\,UTC Airflow runs the
+ERA5 hindcast from stored states, an ERA5-latency bridge and a 120-h forecast with ECMWF IFS open
+data (GFS fallback), and publishes the product to Cloudflare R2 with a \code{\_READY.json} and
+checksums. A regional 200-member ensemble serves the ungauged outlets; the Caceribu has its own
+calibration, and the Imunana withdrawal (\SI{6.4}{m^3.s^{-1}}) is subtracted from the
+Guapi-Macacu.
+\item \textbf{Lowland bias (Section~\ref{sec:caceribu}).} At INEA Reta Nova the regional
+ensemble overestimated the Caceribu by +270 to +450\,\%; its own calibration reaches KGE
+0.2–0.55 only. The other lowland outlets have no gauge and are probably overestimated.
+\item \textbf{Water temperature (Section~\ref{sec:temp}).} A lumped heat budget per outlet adds
+hourly water temperature. Against 114 INEA grab samples (2008–2010) the production structure (V3)
+has $r=0.80$, RMSE 2.4\,°C and a seasonal contrast of 5.8\,°C (observed 6.0\,°C), against 1.8\,°C
+for the first version. The diel cycle is untested and probably too large in small rivers.
 \item \textbf{Not validated.} No gauge measures the urban rivers, and the gauged rivers are not
 yet reproduced consistently. No result here may be called validated.
 \end{itemize}
@@ -185,7 +199,7 @@ Table~\ref{tab:decisions} lists the decisions taken so far. Each one has a dated
 
 \begin{table}[H]
 \centering\small
-\caption{Decision log (status on 1 December 2026).}
+\caption{Decision log (status on 4 December 2026).}
 \label{tab:decisions}
 \begin{tabularx}{\linewidth}{@{}lX>{\raggedright\arraybackslash}p{4.6cm}@{}}
 \toprule
@@ -195,7 +209,7 @@ D001 & Terrain source & approved: ANADEM v1; RJ25 for comparison only\\
 D002 & Model structure and time step & approved: GR4H hourly, $X_4$ bounded by Kirpich $t_c$, impervious component\\
 D003 & Forcing products, PET, bias correction & provisional: ERA5 / GFS, FAO-56 PM, area weighting; bias-correction test done, none adopted; 2026-12-02: ERA5 only as model rain, gauges diagnostic\\
 D004 & Calibration and ungauged strategy & approved: split sample, $X_2$ free; regionalisation pending\\
-D005 & Export interfaces & provisional: Delft3D-4 river spec; ROMS pending\\
+D005 & Export interfaces & provisional; in-package adapter superseded by D018 (converters in model repositories)\\
 D006 & Software environment & approved: conda-forge, Python 3.12, exact lock\\
 D007 & Projected CRS & provisional: EPSG:32723\\
 D008 & Supplementary literature & proposed, pending\\
@@ -207,6 +221,14 @@ D013 & Hydrography reference (IBGE BC25) & approved: source and 4-layer download
 D014 & Observed discharge, first gauge & approved: ANA HidroWebService; Parque Ribeira\\
 D015 & Land cover for impervious areas & approved: GHSL + WorldCover (MapBiomas not reachable); formulation approved\\
 D016 & INEA hydrometric data & approved: public Drive; 15 discharge series\\
+D017 & Machine learning component & deferred (too few gauges; forcing dominates errors)\\
+D018 & Operational chain & approved: GFS (NOMADS), ERA5 bridge, product \code{rrt-discharge-csv}, regional ensemble\\
+D019 & River water temperature & approved: lumped heat budget (option A); structure revised by D024\\
+D020 & Imunana withdrawal & approved: \SI{6.4}{m^3.s^{-1}} from Guapi-Macacu\\
+D021 & Caceribu calibration & approved: INEA Reta Nova, own parameter table\\
+D022 & IFS forecast forcing & approved: ECMWF open data 0.25°, hourly split, GFS fallback\\
+D023 & Production & approved: Airflow daily, R2 delivery (7 days), temperature on\\
+D024 & Temperature structure & approved: shallow-subsurface source, longer exposure; variant V3\\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1541,8 +1563,252 @@ Year & days & gauges (mm) & ERA5 (mm) & ERA5/gauges & $r$ daily\\
 In the years with all five gauges, ERA5 receives 77–94\,\% of the gauge rain, except 2015
 (113\,\%).
 
-% ------------------------------------------------------------------ 8
+% ------------------------------------------------------------------ 8 (new)
+\section{Operational chain}
+\label{sec:ops}
+The pilot tools were turned into an operational chain (Roadmap Gate 6, D018). Hourly discharge and
+water temperature for the 14 outlets are produced every day for the last days of the hindcast and
+for a five-day forecast, and are delivered as a standard product (Fig.~\ref{fig:chain}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\sffamily\footnotesize,
+  box/.style={draw=blue1!60,fill=panel,rounded corners=2pt,align=center,inner sep=4pt,minimum height=9mm},
+  arr/.style={-{Stealth[length=2mm]},draw=ink2}]
+\node[box,text width=2.6cm] (era5) {ERA5 (CDS)\\hourly, \textasciitilde6 days late};
+\node[box,text width=2.6cm,below=4mm of era5] (fc) {IFS 0.25° open data\\(GFS fallback)};
+\node[box,text width=3.0cm,right=8mm of era5] (hc) {Hindcast from the\\stored ERA5 state};
+\node[box,text width=3.0cm,right=8mm of fc] (br) {Bridge (past cycles)\\+ 120-h forecast};
+\node[box,text width=3.0cm,right=8mm of hc,yshift=-6.5mm] (model) {GR4H + impervious\\+ withdrawals + heat budget\\200 members};
+\node[box,text width=2.7cm,right=8mm of model] (prod) {Product\\(CSV, schema /2)};
+\node[box,text width=2.7cm,below=4mm of prod] (r2) {Cloudflare R2\\7 days; Airflow daily};
+\draw[arr] (era5) -- (hc); \draw[arr] (fc) -- (br);
+\draw[arr] (hc) -- (model); \draw[arr] (br) -- (model); \draw[arr] (model) -- (prod); \draw[arr] (prod) -- (r2);
+\end{tikzpicture}
+\caption{Operational chain. Only ERA5-driven states are stored; bridge and forecast never become
+initial conditions.}
+\label{fig:chain}
+\end{figure}
+
+\subsection{Cycle, states and labels}
+Each cycle (\code{rrt ops-cycle}) runs these steps:
+\begin{enumerate}[leftmargin=1.4em]
+\item It fetches the ERA5 days that are missing (a failed request is logged; the bridge covers it).
+\item It advances the hindcast from the last stored state, in monthly chunks, and stores ensemble
+statistics and a restart state. A state is refused when the parameter, catchment, temperature or
+withdrawal tables have changed (SHA-256 fingerprint).
+\item It picks the newest complete forecast cycle and covers the hours between the end of ERA5 and
+the cycle time with steps 1–6 of each past cycle (fallback: steps 7–12 of the cycle before).
+\item It runs the 120-hour forecast and writes the product.
+\end{enumerate}
+Every row of the product carries its \code{forcing\_kind} (\code{era5}, \code{ifs\_bridge},
+\code{ifs\_forecast}, \code{gfs\_bridge}, \code{gfs\_forecast}); analysis and forecast are never
+merged without the label. Exit codes are 0 (ok), 3 (degraded: older cycle or fallback), 2 (failed)
+and 4 (another cycle holds the lock).
+
+\subsection{Parameters for the 14 outlets}
+No outlet has independent observed discharge. The regional ensemble (D018) pools 50 behavioural
+sets (calibration KGE within 0.05 of the best) from each of the four ERA5 calibrations at Barragem
+da CEDAE and Japuíba (both split directions), 200 members in total. $X_1$, $X_2$, $X_3$ are
+transferred as calibrated and $X_4$ is scaled by the ratio of Kirpich times of concentration
+(donor $t_c$: CEDAE 6.10\,h, Japuíba 2.99\,h), clipped to 0.6–48\,h. The impervious fraction of
+each member is drawn between the GHSL and WorldCover bounds. Over 2021–2026 the hindcast gives a
+mean bay inflow of \SI{124}{m^3.s^{-1}}; the constant discharges of the Delft3D case add up to
+\SI{151}{m^3.s^{-1}}. The Guapi-Macacu outlet averages \SI{52}{m^3.s^{-1}}, while the CEDAE gauge
+measured 41–45\,m$^3$\,s$^{-1}$ on \km{1075} of its \km{1266}. These are plausibility checks, not
+validation.
+
+\subsection{Caceribu: own calibration (D021)}
+\label{sec:caceribu}
+The INEA gauge Reta Nova (59241200) drains \km{373.6} in the delineation, against \km{374.41} in
+the INEA inventory. ERA5 was extended to 2007–2012 and the gauge was calibrated in both
+split-sample directions (Table~\ref{tab:caceribu}).
+
+\begin{table}[H]
+\centering\small
+\caption{Caceribu at Reta Nova, daily flow, ERA5 rain. Top: calibration runs. Bottom: ensemble
+means of the regional table used until then and of the calibrated sets.}
+\label{tab:caceribu}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Run & KGE cal / val & NSE cal / val & bias cal / val\\
+\midrule
+A: cal 2008–2011, val 2012–2018 & 0.33 / 0.43 & $-0.46$ / 0.10 & $-6$\,\% / $+11$\,\%\\
+B: cal 2012–2018, val 2008–2011 & 0.55 / 0.24 & 0.12 / $-0.89$ & $+1$\,\% / $-11$\,\%\\
+\midrule
+Regional table (D018), 2008–2011 / 2012–2018 & $-2.93$ / $-4.02$ & & $+272$\,\% / $+448$\,\%\\
+Calibrated sets A, 2008–2011 / 2012–2018 & 0.21 / 0.29 & & $+14$\,\% / $+47$\,\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+Skill is weak and three parameters sit at their bounds ($X_1$ near \SI{3000}{mm}, $X_2$ near
+\SI{-2}{mm.h^{-1}}, $X_4$ near \SI{48}{h}): GR4H with ERA5 rain reproduces the low runoff of the
+Caceribu (about 200–380\,mm\,yr$^{-1}$ in 2008–2013) only with a large loss term. The regional
+ensemble, built from the wetter Macacu, overestimated the Caceribu four to five times. The
+Caceribu now uses its own 200-member table (100 sets from each direction). The other lowland
+outlets have no gauge and are probably overestimated in the same way (Section~\ref{sec:limits}).
+With this table the September–November 2026 mean of the Caceribu fell from 37.5 to
+\SI{10.5}{m^3.s^{-1}}.
+
+\subsection{Imunana withdrawal (D020)}
+CEDAE withdraws water from the Canal de Imunana for the Laranjal plant: intake capacity
+\SI{7.1}{m^3.s^{-1}}, mean treated flow \SI{6.4}{m^3.s^{-1}} (CEDAE annual reports 2022, 2025).
+The calibration gauge Barragem da CEDAE (Macacu, \km{1070}) is upstream of the confluence with the
+Guapiaçu and of the Imunana pumping station, which falls inside the Guapi-Macacu catchment; the
+calibrated parameters therefore describe natural flow. A constant \SI{6.4}{m^3.s^{-1}} is
+subtracted from every member each hour, floored at zero. The rows carry \code{net\_of\_withdrawal}
+and, where a member had less water than the withdrawal, \code{withdrawal\_limited} (126 of 2\,111
+hours in September–November 2026). Return flows are not modelled.
+
+\subsection{Forecast forcing: GFS and IFS (D018, D022)}
+\paragraph{GFS.} NOAA GFS 0.25° is fetched from the NOMADS grib filter, cropped to the ERA5 box and
+to eight variables. On real files: precipitation is accumulated from the cycle start (a 6-h bucket
+duplicate from f007 is ignored); short- and long-wave fluxes are 6-h bucket averages, converted to
+energy and differenced within the cycle only. The first real cycle failed because packing rounding
+produced negative hourly radiation at dusk ($-504$\,J\,m$^{-2}$ against a \SI{432}{J.m^{-2}}
+packing step); the tolerance is now the largest packing step of the cycle plus
+\SI{2000}{J.m^{-2}}, and rounded values are counted.
+
+\paragraph{IFS.} Since D022 the forecast and the bridge use the ECMWF IFS 0.25° open data
+(CC-BY-4.0), with GFS only where an IFS cycle is missing (\code{gfs\_fallback}). Each step file is
+global; the eight surface messages (about 3.9\,MB per step, 160\,MB per 120-h forecast) are fetched
+by byte range from the step index, cropped and discarded. The 00, 06, 12 and 18\,UTC runs all reach
+144\,h. Steps are 3-hourly and are split into hours: precipitation and long-wave in equal thirds,
+short-wave in proportion to the top-of-atmosphere insolation of each hour, instantaneous fields
+linearly in time. A live check conserved the window totals exactly (short-wave 668.893\,MJ both
+ways) and gave a daytime cycle from about 170\,W\,m$^{-2}$ at 09–10\,UTC to 680\,W\,m$^{-2}$ at
+14–15\,UTC. The ECMWF server keeps about three days, so the first cycles bridge their oldest hours
+with GFS (11 of 24 segments on 3 December) until the local cache fills.
+
+\subsection{Standard product and Delft3D-4 coupling}
+The product is a folder with \code{discharge.csv} (one row per outlet and hour, interval means in
+UTC), \code{outlets.csv} and \code{metadata.json}. Schema \code{rrt-discharge-csv/1} carries the
+ensemble mean (additive) and the 10/50/90 percentiles (not additive); \code{/2} adds water
+temperature (Section~\ref{sec:temp}). Converters live in the model repositories (D018, superseding
+the in-package adapter of D005): in deflt3d-operational a river spec row
+\code{river <name> boundary <section> series <outlet\_id>} reads the product, places interval means
+at mid-interval and interpolates linearly without extrapolation (D074; schema \code{/2} accepted
+since D075). It is not yet wired into the Delft3D operational cycle.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig26_product_cycle.pdf}
+\caption{Product of cycle 2026120400 for three outlets: ERA5 hindcast, GFS and IFS bridge, IFS
+forecast. Discharge is the ensemble mean with the 10–90\,\% band (log scale); temperature is the
+discharge-weighted ensemble mean.}
+\label{fig:product}
+\end{figure}
+
+\subsection{Production (D023)}
+The Guanabara chain runs in production since 3 December 2026:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Orchestration.} The Airflow DAG \code{rrt\_guanabara} runs every day at 08:30\,UTC,
+when the 00\,UTC IFS cycle is complete: cycle, publication, then clean-up of the bucket (7 days)
+and of local caches (14 days). A degraded cycle is published with its flags.
+\item \textbf{Delivery.} Each cycle goes to \code{private/rivers/guanabara/<YYYYMMDDHH>/} in the
+R2 bucket that already carries the WRF deliveries, with the product, an ERA5-only hindcast from
+1 September 2026, a README and a \code{\_READY.json} written last with sizes and SHA-256 of every
+file. A small S3 client with SigV4 signing (standard library only) avoids new dependencies.
+\item \textbf{Code.} Production runs from \code{main}; development happens on branches in a
+separate worktree.
+\end{itemize}
+The first cycles were published on 3 and 4 December and their checksums were verified in the
+bucket.
+
+% ------------------------------------------------------------------ 9 (new)
+\section{River water temperature}
+\label{sec:temp}
+The Delft3D Guanabara case uses one constant river temperature (\SI{21.9}{\celsius}). A literature
+review (D019: Caissie 2006; Toffolon and Piccolroaz 2015; Gallice et al.\ 2015; Edinger et al.\
+1974; Mohseni et al.\ 1998; full texts not yet read) led to a lumped heat budget per outlet and
+member, driven by the same forcing.
+
+\subsection{Model}
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Inflow temperature.} A discharge-weighted mix of slow flow (GR4H routing-store
+outflow) at a shallow-subsurface temperature, the running mean of catchment air temperature with
+e-folding time $\tau_s$, and quick flow (direct and impervious runoff) at the rain-weighted
+wet-bulb temperature of the last $X_4$ hours.
+\item \textbf{Reach.} A well-mixed volume with depth $h = c\,Q^{0.4}$ and residence time
+$\tau = f_\tau\,t_c\,(Q/Q_\mathrm{ref})^{-0.34}$ (Leopold and Maddock at-a-station exponents):
+\[
+\frac{dT}{dt} = \frac{T_\mathrm{in}-T}{\tau} + \lambda\,(T_e - T),\qquad
+\lambda = -\frac{\partial H/\partial T}{\rho_w c_w h},
+\]
+where $H$ is the net surface heat flux (solar with riparian shading, long-wave, latent and sensible
+heat with the bulk coefficient 0.0013 of the Delft3D heat model) and $T_e$ the equilibrium
+temperature of its hourly linearisation. The equation is solved exactly over each hour; the output
+is the hourly mean.
+\item \textbf{Ensemble.} Shading (0–0.6), $f_\tau$, $c$ (0.15–0.45) and $\tau_s$ are sampled per
+member. The product reports the discharge-weighted ensemble mean, so that discharge times
+temperature gives the mean heat flux.
+\end{itemize}
+
+\subsection{Structure test against INEA samples (D024)}
+The first version (D019) used the one-year mean of air temperature for the slow flow and
+$f_\tau = 0.25$–1. Its annual cycle was almost flat: at the Canal do Cunha the modelled water was
+24.4\,°C in January and 21.8\,°C in July, against 26.5 and 20.5\,°C for the air. An independent
+review traced this to the structure: most GR4H flow passes through the routing store, the one-year
+mean passes about 16\,\% of the annual air amplitude, and Kirpich residence times let the water
+reach only 4–30\,\% of its equilibrium.
+
+ANA holds water temperature for 14 of the 38 INEA quality stations inside the catchments: 139 grab
+samples, 2005–2010, in whole degrees and without sampling hour. Four variants were run from 2007
+with ERA5 and compared with the 114 samples of 2008–2010 at 13 stations, each station against the
+outlet that contains it (Table~\ref{tab:tempvariants}, Fig.~\ref{fig:temptest}).
+
+\begin{table}[H]
+\centering\small
+\caption{Temperature structure variants against INEA grab samples (model daily mean of the
+station's outlet). The same samples were used to choose: this is not a validation.}
+\label{tab:tempvariants}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Variant & $\tau_s$ & $f_\tau$ & bias (°C) & RMSE (°C) & $r$\\
+\midrule
+V0 (D019) & 365\,d & 0.25–1 & $+1.26$ & 2.87 & 0.60\\
+V1 (A2) & 15–90\,d & 0.25–1 & $+1.13$ & 2.39 & 0.75\\
+V2 (A2+B) & 15–90\,d & 0.5–5 & $+1.62$ & 2.55 & 0.78\\
+\textbf{V3 (production)} & 15–45\,d & 0.5–5 & $+1.51$ & 2.44 & 0.80\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The observed summer-minus-winter difference is \SI{5.97}{\celsius}; the variants give 1.78 (V0),
+3.85, 5.05 and 5.81\,°C (V3). The warm bias comes mostly from upland stations (Cachoeiras de
+Macacu $+3.7$\,°C, the 12.6-km$^2$ station Reta Nova em Tanguá $+4.6$\,°C), which are cooler than
+the mouths; some lowland stations are also 2–3\,°C too warm. At the two stations draining at least
+half of their outlet (16 samples) V1, V2 and V3 all have an RMSE of 1.9–2.0\,°C. The user chose V3
+(best correlation, seasonal contrast closest to the samples), which is also the variant fitted most
+closely to these samples. Shading was left unchanged: high shading fits only the upland stations.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/fig25_temperature_test.pdf}
+\caption{Water temperature at the INEA sampling days, 2008–2010: (a) seasonal means of the samples
+and of the outlet model V0 (D019) and V3 (production); (b) samples against model.}
+\label{fig:temptest}
+\end{figure}
+
+\subsection{Diel cycle}
+The diel cycle follows the sun: minimum around 05–06\,h and maximum around 14–15\,h local time
+(Fig.~\ref{fig:diel}). With V3 the mean daily range in September–November 2026 is 1.2\,°C at the
+Guapi-Macacu, 1.7\,°C at the Iguaçu, 3.0\,°C at the Caceribu, 3.8\,°C at the Canal do Cunha and
+7.0\,°C at the Guaraí (10–90\,\% of days: 2.6–11.8\,°C); on a clear day the Canal do Cunha went from
+18.7 to 29.7\,°C. The longer exposure of V3 roughly doubled the ranges of V0. They depend on the
+assumed depth and shading and have never been compared with continuous measurements: ranges above
+about 5\,°C are probably too large.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\linewidth]{figures/fig27_diel_cycle.pdf}
+\caption{Mean diel cycle of the modelled water temperature (V3), anomaly from the daily mean.}
+\label{fig:diel}
+\end{figure}
+
+% ------------------------------------------------------------------ 10
 \section{Limitations and open issues}
+\label{sec:limits}
 \begin{itemize}[leftmargin=1.2em]
 \item \textbf{Validation.} One gauge (Parque Ribeira) has been calibrated with a split-sample
 test (Section~\ref{sec:calib}). Two INEA gauges were compared in 2023
@@ -1577,6 +1843,19 @@ coastal strips and canals of Rio de Janeiro and Niterói with no Delft3D boundar
 a coastal-integration decision.
 \item \textbf{Licences.} The ANADEM data licence is not stated, and the BC25 terms of use have not
 been checked.
+\item \textbf{Operational outlets.} All 14 outlets are unvalidated. The regional ensemble comes from
+two upland Macacu gauges and was +270 to +450\,\% too high at the Caceribu; the other lowland
+outlets (Iguaçu, Sarapuí, Meriti, Irajá, Cunha, Guaxindiba) are probably overestimated. The
+Caceribu calibration is weak and sits at parameter bounds.
+\item \textbf{Forecast forcing.} IFS and GFS are not bias-corrected, while the model was calibrated
+with ERA5; IFS hourly values are disaggregated from 3-h steps. ERA5T revisions do not recompute
+stored states.
+\item \textbf{Water temperature.} The structure was chosen with the same 2008–2010 grab samples it is
+compared with; parameters are not calibrated; the model represents river water at the mouth, without
+tides, mixing with the bay, effluents or pavement heating. The diel cycle has no observations, and
+its amplitude with V3 (up to 7\,°C on average in the smallest rivers) is probably too large.
+\item \textbf{Withdrawal.} The Imunana withdrawal is a constant mean; other users of the canal and
+return flows are not represented.
 \item \textbf{Literature.} Algorithm references for the conditioning methods are not yet
 catalogued (D008); this report therefore cites tools and datasets, not papers.
 \item \textbf{Tooling.} WhiteboxTools 2.4.0 \code{FillDepressions} occasionally panicked and
@@ -1616,9 +1895,13 @@ approved and implemented. Still pending:
 \item Rainfall representation: decided, ERA5 only (D003, 2026-12-02). ERA5 2019–2022 is
 retrieved. Next: calibrate further INEA gauges with ERA5 over 2019–2024 as the basis for
 regionalisation (D004).
-\item Water temperature for the river boundaries: discussed, not yet requested.
-\item Export to Delft3D-4 \code{.bct}/\code{.dis}. This requires an approved change in the Delft
-operational repository.
+\item Lowland outlets: look for discharge gauges in the Iguaçu/Sarapuí or use the Caceribu as donor
+for lowland outlets (left as is for now, user 2026-12-04).
+\item Water temperature: look for continuous water-temperature records to test the diel amplitude;
+add temperature to the Delft3D river boundaries (separate decision in deflt3d-operational).
+\item Delft3D-4: wire the \code{series} rivers (D074/D075) into the Delft3D operational cycle and
+replace the constant discharges of the Guanabara spec.
+\item GFS/IFS bias against ERA5 over the bridge hours; ROMS export.
 \end{enumerate}
 
 % ------------------------------------------------------------------ appendix
@@ -1720,14 +2003,41 @@ python tools/pilot/discharge_pilot.py terrain_pilot_v3_b10 \
   discharge_pilot_v2_imp \
   --x4-tc-factors 0.5 2 --impervious runs/impervious_v1/summary.json
 
+# operational chain (D018-D024)
+python tools/ops/build_regional_parameters.py
+python tools/audit/era5_timeseries_fetch.py data/raw/era5/timeseries_8var \
+  2007-01-01 2007-12-31 -22.0 -44.0 -23.25 -42.5 <8 variables>  # to 2012
+python tools/pilot/calibrate_gauge.py terrain_pilot_v3_b10 \
+  calib_caceribu_retanova_era5 59241200 -22.7125 -42.8066667 --snap-cells 10 \
+  --start 2007-01-01T00 --end 2018-12-31T23 --rain-mode era5 \
+  --obs "data/processed/inea_daily_q/Reta Nova.csv" \
+  --cal 2008-03-26 2011-12-31 --val 2012-01-01 2018-12-02   # and _rev reversed
+python tools/ops/build_outlet_parameters.py terrain_pilot_v3_b10 \
+  -22.7125 -42.8066667 \
+  configs/guanabara/parameters_caceribu_v1.csv calib_caceribu_retanova_era5 \
+  calib_caceribu_retanova_era5_rev --snap-cells 10
+python tools/audit/ana_hidroweb.py data/raw/ana/qa conventional HidroSerieQA \
+  <station> 2010-01-01 2010-12-31     # 38 INEA stations, 2005 and 2007-2014
+python tools/ops/temperature_sensitivity.py configs/guanabara.example.yaml \
+  2007-01-01T00 2011-01-01T00 runs/tsens V0_D019 V1_A2 V2_A2B V3_A2B_short
+python tools/ops/build_temperature_parameters.py \
+  configs/guanabara/parameters_regional_v1.csv \
+  configs/guanabara/temperature_params_v3.csv --seed 20261204
+rrt ops-hindcast configs/guanabara.example.yaml          # spin-up from 2020
+rrt ops-cycle configs/guanabara.example.yaml   # daily (Airflow DAG rrt_guanabara)
+rrt publish configs/guanabara.example.yaml               # R2 delivery
+
 # figures, tables, PDF
+python tools/report/make_figures_ops.py docs/report/figures runs/tsens \
+  runs/ops/output/cycles/2026120400 configs/guanabara.example.yaml
 python tools/report/make_figures.py docs/report/figures
 python tools/report/make_tables.py  docs/report/tables
 cd docs/report && tectonic report.tex
 \end{verbatim}
 \end{small}
 
-\noindent The full audit trail is in \code{docs/HANDOFF.md}, \code{docs/DECISIONS.md},
+\noindent Operating instructions are in \code{docs/MANUAL.md} and \code{docs/OPERATIONS.md}.
+The full audit trail is in \code{docs/HANDOFF.md}, \code{docs/DECISIONS.md},
 \code{docs/decisions/} and \code{docs/audit/} (in particular \code{PHASE2\_TERRAIN\_PILOT.md}).
 
 \section{ANA gauges and drainage areas}
