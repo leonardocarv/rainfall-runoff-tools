@@ -390,7 +390,7 @@ Then set `temperature_parameter_table` in the YAML. The three parameters are:
 - riparian shading of solar radiation, 0–0.6;
 - reach residence time as a fraction of the Kirpich tc, 0.5–5 (D024 B);
 - depth coefficient `c` in `h = c Q^0.4`, 0.15–0.45 m;
-- e-folding time of the shallow-subsurface source temperature, 15–90 days (D024 A2).
+- e-folding time of the shallow-subsurface source temperature, 15–45 days (D024 A2, variant V3).
 
 The ranges are project assumptions. Narrow them if you have local knowledge, for example
 open urban canals with no shade, or river temperature data.

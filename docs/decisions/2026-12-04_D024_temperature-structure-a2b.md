@@ -1,7 +1,7 @@
 # D024 — River temperature structure: shallow-subsurface source (A2) and longer exposure (B)
 
-Date: 2026-12-04. Status: **approved: A2+B, ANA download, test**; the choice among the tested
-variants (proposed V2) awaits user approval (user "Aprovado", 2026-12-04, after the recommendation
+Date: 2026-12-04. Status: **approved, variant V3** (user 2026-12-04: "Siga com a v3", after
+asking which variant had the best correlation and lowest error; earlier "Aprovado", 2026-12-04, after the recommendation
 "A2 e B juntas, A2 primeiro", the ANA water-quality download and a sensitivity test on a
 separate branch before production). Revises D019 after its independent review (flat annual
 cycle: Canal do Cunha water 24.4/21.8 °C in Jan/Jul vs ERA5 air 26.5/20.5 °C).
@@ -58,4 +58,7 @@ the observations, independent review, then merge to main (production at the next
   subset and per-station figures computed from the *_samples.csv outside the script.
 - Deployment (after approval): the new table changes the state fingerprint, so production needs
   a new spin-up with fresh state/output folders (previous ones kept), before the 08:30 UTC run.
-
+- Decision (2026-12-04): user chose **V3** (source e-folding 15–45 d, f_tau 0.5–5; best r 0.80,
+  RMSE 2.44 °C vs lowest 2.39 °C for V1, seasonal contrast 5.81 vs observed 5.97 °C). Table
+  `configs/guanabara/temperature_params_v3.csv` (seed 20261204), identical to the tested V3 table;
+  the V2 table is not used. V3 is the variant fitted most closely to these non-independent samples.

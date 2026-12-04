@@ -1,5 +1,5 @@
 {
- "created_utc": "2026-12-04T03:16:17Z",
+ "created_utc": "2026-12-04T09:26:08Z",
  "decision": "D019 option A; D024 structure (A2 source time scale, B exposure range)",
  "members": 200,
  "seed": 20261204,
@@ -19,7 +19,7 @@
   ],
   "tau_soil_days": [
    15.0,
-   90.0
+   45.0
   ]
  },
  "ranges_status": "project assumptions; D024 sensitivity test against INEA grab samples 2008-2010 (not independent); parameters uncalibrated",

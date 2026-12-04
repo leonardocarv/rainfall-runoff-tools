@@ -81,7 +81,7 @@ RANGES = {
     "shade": (0.0, 0.6),
     "tau_factor": (0.5, 5.0),
     "depth_coef": (0.15, 0.45),
-    "tau_soil_days": (15.0, 90.0),
+    "tau_soil_days": (15.0, 45.0),  # D024 variant V3 (user 2026-12-04: "Siga com a v3")
 }
 
 
