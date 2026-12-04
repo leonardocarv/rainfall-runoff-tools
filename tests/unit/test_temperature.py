@@ -325,3 +325,14 @@ def test_legacy_table_reads_as_one_year_and_soil_scale_passes_annual_cycle(tmp_p
     p = TemperatureParams.draw(20, seed=1)
     p.write(tmp_path / "new.csv")
     assert TemperatureParams.read(tmp_path / "new.csv").tau_soil_days.min() >= 15  # type: ignore[union-attr]
+
+
+def test_metadata_lists_d024_for_shallow_source_tables(tmp_path: Path) -> None:
+    from tests.unit.test_ops_synthetic_case import _case
+
+    path = _case(tmp_path)
+    TemperatureParams.draw(6, seed=1).write(tmp_path / "tparams.csv")
+    d = yaml.safe_load(path.read_text())
+    d["operational"]["temperature_parameter_table"] = "tparams.csv"
+    path.write_text(yaml.safe_dump(d))
+    assert "D024" in ops._decisions(ops.load_case(load_config(path)))

@@ -704,6 +704,8 @@ def _model_text(case: Case) -> str:
 
 def _decisions(case: Case) -> list[str]:
     out = ["D002", "D003", "D015", "D018"] + (["D019"] if case.temperature else [])
+    tsoil = case.temperature.tau_soil_days if case.temperature is not None else None
+    out += ["D024"] if tsoil is not None and float(tsoil.max()) < 365.0 else []
     out += ["D020"] if case.op.withdrawals else []
     out += ["D021"] if case.op.outlet_parameter_tables else []
     out += ["D022"] if case.op.forecast_provider == "ifs" else []
