@@ -57,8 +57,11 @@ rrt publish-retention configs/guanabara.example.yaml
 rrt ops-clean configs/guanabara.example.yaml --keep-days 14
 ```
 
-The production chain runs from this working copy: anything checked out here goes live at the
-next run.
+Production runs from this working copy, which stays on `main` (user 2026-12-04: "produção
+sempre na main"). Development happens on branches in a separate git worktree (for example
+`git worktree add ../rainfall-runoff-tools-dev -b <branch>`); a change reaches production only
+when it is merged into `main` here, and then at the next DAG run. The conda environment's
+editable install points to this copy.
 
 ## Scheduling without Airflow (example, not installed)
 
