@@ -839,3 +839,30 @@ def export_hindcast(cfg: CaseConfig, start: datetime, end: datetime, out: Path) 
         validated=set(case.op.validated_outlets),
         outlet_flags=case.outlet_flags,
     )
+
+
+def clean_local(cfg: CaseConfig, keep_days: int, now: datetime | None = None) -> list[Path]:
+    """Delete local cycle products and GFS/IFS cycle caches older than ``keep_days`` (by the
+    cycle time in the folder name). Hindcast statistics, states and ERA5 are never touched."""
+    case_op = cfg.operational
+    if case_op is None:
+        raise OpsError("configuration has no 'operational' section")
+    now = now or datetime.now(UTC)
+    roots = [cfg.resolve(case_op.output_dir) / "cycles", cfg.resolve(case_op.gfs_dir)]
+    if case_op.ifs_dir is not None:
+        roots.append(cfg.resolve(case_op.ifs_dir))
+    removed = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for d in sorted(root.iterdir()):
+            try:
+                t = datetime.strptime(d.name, "%Y%m%d%H").replace(tzinfo=UTC)
+            except ValueError:
+                continue
+            if d.is_dir() and now - t > timedelta(days=keep_days):
+                import shutil
+
+                shutil.rmtree(d)
+                removed.append(d)
+    return removed

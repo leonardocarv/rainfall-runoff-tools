@@ -41,12 +41,11 @@ operational: # D018 approved 2026-12-02 (paths relative to this file)
   parameter_table: guanabara/parameters_regional_v1.csv # tools/ops/build_regional_parameters.py
   outlet_parameter_tables: # D021 (tools/ops/build_outlet_parameters.py)
     rio_caceribu: guanabara/parameters_caceribu_v1.csv # INEA Reta Nova 59241200, ERA5
-  # temperature_parameter_table: guanabara/temperature_params_v1.csv # D019, off until the
-  #   structure is fixed (review 2026-12-03); test config: guanabara.temperature-test.yaml
+  temperature_parameter_table: guanabara/temperature_params_v1.csv # D019 on in production (user 2026-12-03); unvalidated
   era5_dirs: [../data/raw/era5/timeseries_8var, ../data/raw/era5/hourly_8var]
   era5_update_dir: ../data/raw/era5/timeseries_8var
   gfs_dir: ../data/raw/gfs/nomads_0p25
-  forecast_provider: gfs # D022 ready: set to ifs (GFS fallback) once the access plan is approved
+  forecast_provider: ifs # D022 access plan approved 2026-12-03; GFS as fallback
   ifs_dir: ../data/raw/ifs/oper_0p25
   state_dir: ../runs/ops/state
   output_dir: ../runs/ops/output
@@ -64,3 +63,8 @@ operational: # D018 approved 2026-12-02 (paths relative to this file)
       name: imunana
       rate_m3s: 6.4
       source: "CEDAE Imunana-Laranjal mean treated flow 6,400 L/s (annual water-quality report 2022)"
+  publish: # D023: delivery to Cloudflare R2 (bucket in the env file), one folder per cycle
+    env_file: ~/repositories/vitoriaops/.env # machine-local R2_* credentials, never committed
+    prefix: private/rivers/guanabara
+    retention_days: 7
+    hindcast_start_utc: 2026-09-01T00:00:00Z

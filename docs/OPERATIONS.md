@@ -38,7 +38,29 @@ Other commands:
 | `rrt ops-export-hindcast CONFIG START END OUT` | Writes the standard product from the stored ERA5 statistics. |
 | `rrt ops-cycle CONFIG --now 2026-12-02T12:00Z --no-era5-fetch` | Replays a cycle at a chosen time. |
 
-## Scheduling (example, not installed)
+## Production (D023): Airflow and R2
+
+The DAG `rrt_guanabara` (`airflow/dags/rrt_guanabara.py`, linked into the Airflow DAG folder)
+runs daily at 08:30 UTC: `rrt ops-cycle` → `rrt publish` → `rrt publish-retention` and
+`rrt ops-clean --keep-days 14`. Exit 3 (degraded) is published with its flags; exit 2 fails the
+run; exit 4 (lock) is retried.
+
+Delivery: bucket of the env file in `operational.publish.env_file`, prefix
+`private/rivers/guanabara/<YYYYMMDDHH>/` with `discharge.csv`, `outlets.csv`, `metadata.json`,
+`README.txt`, `hindcast/` (ERA5 since `hindcast_start_utc`) and `_READY.json` written last
+(sizes and SHA-256). Consumers use a folder only when `_READY.json` exists. Folders older than
+7 days are deleted. By hand:
+
+```bash
+rrt publish configs/guanabara.example.yaml            # last successful cycle
+rrt publish-retention configs/guanabara.example.yaml
+rrt ops-clean configs/guanabara.example.yaml --keep-days 14
+```
+
+The production chain runs from this working copy: anything checked out here goes live at the
+next run.
+
+## Scheduling without Airflow (example, not installed)
 
 GFS leads up to f120 are usually complete about 4–5 h after the cycle time. A crontab line for the user:
 

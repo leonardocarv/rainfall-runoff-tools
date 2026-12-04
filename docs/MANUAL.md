@@ -177,6 +177,9 @@ Outputs:
 
 ### 4.4 Routine runs
 
+In production (D023) Airflow runs the daily cycle and publishes it to R2; see
+`docs/OPERATIONS.md`, section "Production". Without Airflow:
+
 Run `rrt ops-cycle CONFIG` four times a day, about 4.5 h after each GFS cycle
 (00/06/12/18 UTC). An example crontab line is in `docs/OPERATIONS.md`; it is not installed.
 The scheduler should alert when the exit code is not 0.

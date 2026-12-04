@@ -81,6 +81,36 @@ def _cmd_ops_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_publish(args: argparse.Namespace) -> int:
+    import logging
+    from pathlib import Path
+
+    from .publish.deliver import latest_cycle_dir, publish_cycle
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    cfg = load_config(args.config)
+    d = Path(args.cycle_dir) if args.cycle_dir else latest_cycle_dir(cfg)
+    res = publish_cycle(cfg, d)
+    print(f"{res.run_id} {'already published' if res.skipped else 'published'}")
+    return 0
+
+
+def _cmd_ops_clean(args: argparse.Namespace) -> int:
+    from .operational import clean_local
+
+    removed = clean_local(load_config(args.config), args.keep_days)
+    print(f"removed {len(removed)} cycle folders")
+    return 0
+
+
+def _cmd_publish_retention(args: argparse.Namespace) -> int:
+    from .publish.deliver import retention
+
+    deleted = retention(load_config(args.config))
+    print(f"deleted {len(deleted)} objects")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rrt", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -113,6 +143,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("end", type=_utc_arg, help="up to and including this UTC time")
     p.add_argument("out", help="output directory")
     p.set_defaults(func=_cmd_ops_export)
+
+    p = sub.add_parser("publish", help="upload a cycle product (+ ERA5 hindcast) to the bucket")
+    p.add_argument("config")
+    p.add_argument("--cycle-dir", help="product folder (default: last successful cycle)")
+    p.set_defaults(func=_cmd_publish)
+
+    p = sub.add_parser("ops-clean", help="delete local cycle products/caches older than N days")
+    p.add_argument("config")
+    p.add_argument("--keep-days", type=int, default=14)
+    p.set_defaults(func=_cmd_ops_clean)
+
+    p = sub.add_parser("publish-retention", help="delete published cycles older than retention")
+    p.add_argument("config")
+    p.set_defaults(func=_cmd_publish_retention)
     return parser
 
 

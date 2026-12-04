@@ -239,3 +239,13 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
 - Spin-up redone (runs/ops; previous runs kept as runs/ops_d018, runs/ops_d019). Cycle
   2026120312 ok (GFS). Independent review of D020–D022: findings fixed or answered (D022).
   Tests 142; ruff, mypy clean. Not merged to main; nothing pushed.
+
+## 2026-12-03/04 — Production (D023)
+- User: IFS plan approved; production with temperature on, delivery to R2 (7 days) next to the
+  WRF folder, hindcast + daily forecast, Airflow; lowland bias left as is.
+- Code: `publish/s3.py` (stdlib SigV4), `publish/deliver.py`, CLI `publish`, `publish-retention`,
+  `ops-clean`; DAG `airflow/dags/rrt_guanabara.py` linked into the deflt3d-operational DAG
+  folder (untracked link there); config: temperature + IFS + publish section; temperature-test
+  config removed. deflt3d-operational D075 (reader accepts /2), commit f41c10a on its branch.
+- Spin-up redone (previous run kept in runs/ops_d021). Cycle 2026120312 published to
+  `private/rivers/guanabara/` and verified; first Airflow run success. Tests 147.

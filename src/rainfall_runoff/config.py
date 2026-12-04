@@ -145,6 +145,23 @@ class Withdrawal(_Strict):
     source: str = ""
 
 
+class PublishConfig(_Strict):
+    """Delivery to an S3-compatible bucket (D023). ``env_file`` holds R2_* credentials and is
+    machine-local (never committed); ``~`` is expanded."""
+
+    env_file: str
+    prefix: str = Field(pattern=r"^[A-Za-z0-9_./-]+$")
+    retention_days: int = Field(default=7, ge=1)
+    hindcast_start_utc: datetime
+
+    @field_validator("hindcast_start_utc")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() != UTC.utcoffset(None):
+            raise ValueError("hindcast_start_utc must be timezone-aware UTC")
+        return value
+
+
 class OperationalConfig(_Strict):
     """Operational hindcast + forecast chain (D018). Paths relative to the config file."""
 
@@ -154,6 +171,7 @@ class OperationalConfig(_Strict):
     temperature_parameter_table: Path | None = None  # D019; None = discharge only
     outlet_parameter_tables: dict[str, Path] = Field(default_factory=dict)  # D021
     withdrawals: list[Withdrawal] = Field(default_factory=list)  # D020
+    publish: PublishConfig | None = None  # D023
     era5_dirs: list[Path]
     era5_update_dir: Path
     gfs_dir: Path
