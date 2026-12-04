@@ -35,12 +35,15 @@ def main() -> int:
     TemperatureParams.draw(n, a.seed).write(a.out_csv)
     meta = {
         "created_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "decision": "D019 option A (approved 2026-12-03)",
+        "decision": "D019 option A; D024 structure (A2 source time scale, B exposure range)",
         "members": n,
         "seed": a.seed,
         "sampling": "Latin hypercube, independent uniform per parameter",
         "ranges": RANGES,
-        "ranges_status": "project assumptions; not calibrated (no river temperature data yet)",
+        "ranges_status": (
+            "project assumptions; D024 sensitivity test against INEA grab samples 2008-2010"
+            " (not independent); parameters uncalibrated"
+        ),
         "discharge_parameter_table": str(a.parameter_table),
         "discharge_parameter_table_sha256": hashlib.sha256(
             a.parameter_table.read_bytes()
