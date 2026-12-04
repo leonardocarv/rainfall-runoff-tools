@@ -41,7 +41,7 @@ operational: # D018 approved 2026-12-02 (paths relative to this file)
   parameter_table: guanabara/parameters_regional_v1.csv # tools/ops/build_regional_parameters.py
   outlet_parameter_tables: # D021 (tools/ops/build_outlet_parameters.py)
     rio_caceribu: guanabara/parameters_caceribu_v1.csv # INEA Reta Nova 59241200, ERA5
-  temperature_parameter_table: guanabara/temperature_params_v1.csv # D019 on in production (user 2026-12-03); unvalidated
+  temperature_parameter_table: guanabara/temperature_params_v2.csv # D024 (A2+B); D019 on in production; unvalidated
   era5_dirs: [../data/raw/era5/timeseries_8var, ../data/raw/era5/hourly_8var]
   era5_update_dir: ../data/raw/era5/timeseries_8var
   gfs_dir: ../data/raw/gfs/nomads_0p25

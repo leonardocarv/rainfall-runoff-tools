@@ -253,3 +253,10 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   fast-forwarded into main (49b66ae) and this working copy switched to main; the DAG link and
   the editable install already point here. Future development on branches in a separate
   worktree, merged into main to deploy.
+
+## 2026-12-04 — D024 temperature structure (branch feat/temperature-a2b, worktree ../rainfall-runoff-tools-dev)
+- User approved A2+B, the ANA download and a sensitivity test before production. HidroSerieQA:
+  139 water-temperature samples at 14 INEA stations (2005–2010). Sensitivity V0–V3: seasonal
+  contrast 1.8 → 5.0 °C (obs 6.0), r 0.60 → 0.78. Chosen V2; table temperature_params_v2.csv.
+- Worktree note: `data` is a symlink to the main checkout's data (test_cli path check fails there
+  only because of the symlink).

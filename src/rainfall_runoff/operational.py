@@ -288,7 +288,10 @@ def step(case: Case, g: GriddedHours, state: ModelState | None) -> StepResult:
         np.repeat(case.tc_hours, m),
         case.params["x4"].ravel(),
         TemperatureParams(
-            *(np.tile(getattr(tp, n), k) for n in ("shade", "tau_factor", "depth_coef"))
+            *(
+                np.tile(getattr(tp, n), k)
+                for n in ("shade", "tau_factor", "depth_coef", "tau_soil_days")
+            )
         ),
         state=state.temp if state else None,
     )

@@ -10,9 +10,10 @@ temperature (equilibrium-temperature approach, Edinger et al. 1974; Martin & McC
 
 1. **Inflow temperature** — a discharge-weighted mix of two sources:
 
-   * slow flow (GR4H routing-store outflow on the pervious part) at the *groundwater
-     temperature*, taken as the running mean of catchment air temperature with an e-folding
-     time of one year (assumption: groundwater ≈ mean annual air temperature);
+   * slow flow (GR4H routing-store outflow on the pervious part) at a *shallow-subsurface
+     temperature*: the running mean of catchment air temperature with an e-folding time
+     ``tau_soil_days`` sampled per member (D024 A2, 15–90 d; D019 used one year, which
+     represents a deep aquifer and flattened the annual cycle);
    * quick flow (direct GR4H flow and impervious runoff) at the *temperature of recent
      rain*, the rain-weighted wet-bulb temperature with an e-folding time of X4 hours
      (rain falls near the wet-bulb temperature; no pavement heating, D019).
@@ -73,8 +74,15 @@ DEPTH_EXP = 0.4
 VEL_EXP = 0.34
 H_MIN = 0.05  # m
 Q_MIN = 1e-3  # m3 s-1
-COLUMNS = ("member", "shade", "tau_factor", "depth_coef")
-RANGES = {"shade": (0.0, 0.6), "tau_factor": (0.25, 1.0), "depth_coef": (0.15, 0.45)}
+COLUMNS = ("member", "shade", "tau_factor", "depth_coef", "tau_soil_days")
+LEGACY_COLUMNS = COLUMNS[:4]  # D019 tables: source at the 1-year mean (tau_soil_days = 365)
+# D024 test ranges (project assumptions): B widens tau_factor (D019: 0.25-1), A2 adds tau_soil_days
+RANGES = {
+    "shade": (0.0, 0.6),
+    "tau_factor": (0.5, 5.0),
+    "depth_coef": (0.15, 0.45),
+    "tau_soil_days": (15.0, 90.0),
+}
 
 
 @dataclass(frozen=True)
@@ -85,12 +93,18 @@ class TemperatureParams:
     shade: Array
     tau_factor: Array
     depth_coef: Array
+    tau_soil_days: Array | None = None  # D024 A2; None = 365 d (D019 behaviour)
 
     @property
     def size(self) -> int:
         return int(self.shade.size)
 
     def __post_init__(self) -> None:
+        if self.tau_soil_days is None:
+            object.__setattr__(self, "tau_soil_days", np.full(self.shade.size, 365.0))
+        assert self.tau_soil_days is not None
+        if np.any(self.tau_soil_days <= 0) or self.tau_soil_days.size != self.shade.size:
+            raise ValueError("tau_soil_days must be > 0, one value per member")
         if not (self.shade.size == self.tau_factor.size == self.depth_coef.size):
             raise ValueError("temperature parameters must have one value per member")
         if np.any((self.shade < 0) | (self.shade >= 1)):
@@ -99,11 +113,14 @@ class TemperatureParams:
             raise ValueError("tau_factor and depth_coef must be > 0")
 
     @classmethod
-    def draw(cls, n: int, seed: int) -> TemperatureParams:
-        """Independent uniform draws within ``RANGES`` (Latin hypercube, fixed seed)."""
+    def draw(
+        cls, n: int, seed: int, ranges: dict[str, tuple[float, float]] | None = None
+    ) -> TemperatureParams:
+        """Independent uniform draws within ``ranges`` (default ``RANGES``; Latin hypercube)."""
         rng = np.random.default_rng(seed)
         cols = []
-        for lo, hi in RANGES.values():
+        for name, default in RANGES.items():
+            lo, hi = (ranges or {}).get(name, default)
             u = (rng.permutation(n) + rng.random(n)) / n
             cols.append(lo + u * (hi - lo))
         return cls(*cols)
@@ -119,6 +136,7 @@ class TemperatureParams:
                         f"{self.shade[i]:.6f}",
                         f"{self.tau_factor[i]:.6f}",
                         f"{self.depth_coef[i]:.6f}",
+                        f"{self.tau_soil_days[i]:.4f}",  # type: ignore[index]
                     ]
                 )
 
@@ -126,11 +144,12 @@ class TemperatureParams:
     def read(cls, path: Path) -> TemperatureParams:
         with open(path, newline="", encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
-        if not rows or tuple(rows[0]) != COLUMNS:
+        cols = tuple(rows[0]) if rows else ()
+        if cols not in (COLUMNS, LEGACY_COLUMNS):
             raise ValueError(f"{path}: expected columns {COLUMNS}")
         if [int(r["member"]) for r in rows] != list(range(len(rows))):
             raise ValueError(f"{path}: members must be 0..M-1 in order")
-        return cls(*(np.array([float(r[c]) for r in rows]) for c in COLUMNS[1:]))
+        return cls(*(np.array([float(r[c]) for r in rows]) for c in cols[1:]))
 
 
 @dataclass(frozen=True)
@@ -246,7 +265,9 @@ def run_temperature(
     if params.size != n or tc_hours.shape != (n,) or x4_hours.shape != (n,):
         raise ValueError("per-series parameters must have shape (N,)")
     t_wb = wet_bulb_c(t_air_c, t_dew_c, p_kpa)
-    a_gw = 1.0 - np.exp(-1.0 / TAU_GW_H)
+    a_gw = 1.0 - np.exp(-1.0 / TAU_GW_H)  # running mean discharge (Q_ref)
+    assert params.tau_soil_days is not None
+    a_src = 1.0 - np.exp(-1.0 / (params.tau_soil_days * 24.0))  # D024 A2: slow-flow source
     a_q = np.exp(-1.0 / np.maximum(x4_hours, 1.0))
     if state is None:  # cold start from the first hour (independent of how a run is split)
         t_gw = t_air_c[0].copy()
@@ -263,7 +284,7 @@ def run_temperature(
     t_in_all = np.empty((nt, n))
     tau0 = params.tau_factor * tc_hours
     for i in range(nt):
-        t_gw += a_gw * (t_air_c[i] - t_gw)
+        t_gw += a_src * (t_air_c[i] - t_gw)
         q = np.maximum(q_total[i], 0.0)
         q_ref += a_gw * (q - q_ref)
         q_ref = np.maximum(q_ref, Q_MIN)

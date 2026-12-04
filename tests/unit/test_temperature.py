@@ -297,3 +297,31 @@ def test_schema_v1_still_read(tmp_path: Path) -> None:
     write_product(tmp_path, st, ["a"], [{"outlet_id": "a"}], {})
     rows, meta = read_product(tmp_path)
     assert meta["schema"] == "rrt-discharge-csv/1" and "t_mean_c" not in rows[0]
+
+
+def test_legacy_table_reads_as_one_year_and_soil_scale_passes_annual_cycle(tmp_path: Path) -> None:
+    (tmp_path / "old.csv").write_text("member,shade,tau_factor,depth_coef\n0,0.1,0.5,0.3\n")
+    old = TemperatureParams.read(tmp_path / "old.csv")
+    assert old.tau_soil_days is not None and old.tau_soil_days[0] == 365.0
+    # two years of a 6 °C annual air-temperature cycle, slow flow only
+    nt = 24 * 730
+    air = 23.0 + 3.0 * np.sin(2 * np.pi * np.arange(nt) / (24 * 365.0))
+    met = _met(nt, 2)
+    met["t_air_c"] = np.repeat(air[:, None], 2, axis=1)
+    met["t_dew_c"] = met["t_air_c"] - 4.0
+    q = np.full((nt, 2), 5.0)
+    prm = TemperatureParams(np.zeros(2), np.full(2, 1e-4), np.full(2, 0.3), np.array([30.0, 365.0]))
+    res = run_temperature(
+        **met,
+        precip_mm=np.zeros((nt, 2)),
+        q_total=q,
+        q_slow=q,
+        tc_hours=np.ones(2),
+        x4_hours=np.ones(2),
+        params=prm,
+    )
+    amp = np.ptp(res.t_inflow[24 * 365 :], axis=0) / 2
+    assert amp[0] > 2.5 > 1.0 > amp[1]  # 30 d keeps most of the 3 °C amplitude; 1 yr does not
+    p = TemperatureParams.draw(20, seed=1)
+    p.write(tmp_path / "new.csv")
+    assert TemperatureParams.read(tmp_path / "new.csv").tau_soil_days.min() >= 15  # type: ignore[union-attr]
