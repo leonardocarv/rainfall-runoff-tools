@@ -21,7 +21,6 @@ import csv
 import glob
 import json
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +41,9 @@ VARIANTS = {
 
 
 def observations(case: ops.Case, t0: np.datetime64, t1: np.datetime64) -> list[dict]:
-    inv = {s["codigoestacao"]: s for s in json.load(open("data/raw/ana/inventory_RJ.json"))["items"]}
+    inv = {
+        s["codigoestacao"]: s for s in json.load(open("data/raw/ana/inventory_RJ.json"))["items"]
+    }
     tr = Transformer.from_crs("EPSG:4326", case.crs, always_xy=True)
     out = []
     for f in sorted(glob.glob("data/raw/ana/qa/HidroSerieQA_59*.json")):
@@ -50,7 +51,11 @@ def observations(case: ops.Case, t0: np.datetime64, t1: np.datetime64) -> list[d
         s = inv[code]
         x, y = tr.transform(float(s["Longitude"]), float(s["Latitude"]))
         r, c = rasterio.transform.rowcol(rasterio.Affine(*case.transform), x, y)
-        lab = int(case.labels[r, c]) if 0 <= r < case.labels.shape[0] and 0 <= c < case.labels.shape[1] else 0
+        lab = (
+            int(case.labels[r, c])
+            if 0 <= r < case.labels.shape[0] and 0 <= c < case.labels.shape[1]
+            else 0
+        )
         if lab == 0:
             continue
         k = case.label_ids.index(lab)
@@ -62,8 +67,16 @@ def observations(case: ops.Case, t0: np.datetime64, t1: np.datetime64) -> list[d
             if not (t0 + np.timedelta64(365, "D") <= day.astype("datetime64[s]") < t1):
                 continue
             ta = it.get("22_Tempar_c")
-            out.append({"code": code, "outlet": case.outlet_ids[k], "k": k, "day": day,
-                        "t_obs": float(tw), "t_air_obs": float(ta) if ta not in (None, "") else None})
+            out.append(
+                {
+                    "code": code,
+                    "outlet": case.outlet_ids[k],
+                    "k": k,
+                    "day": day,
+                    "t_obs": float(tw),
+                    "t_air_obs": float(ta) if ta not in (None, "") else None,
+                }
+            )
     return out
 
 
@@ -74,7 +87,8 @@ def run_variant(cfg, name: str, ranges: dict, t0, t1, obs: list[dict]) -> dict:
     case = ops.load_case(cfg.model_copy(update={"operational": op}))
     want = {(o["k"], o["day"]) for o in obs}
     daily: dict[tuple[int, np.datetime64], list[np.ndarray]] = {}
-    clim = np.zeros((12, len(case.outlet_ids))); cnt = np.zeros(12)
+    clim = np.zeros((12, len(case.outlet_ids)))
+    cnt = np.zeros(12)
     state = None
     t = t0
     while t < t1:
@@ -84,14 +98,17 @@ def run_variant(cfg, name: str, ranges: dict, t0, t1, obs: list[dict]) -> dict:
         state = r.state
         assert r.temp is not None
         qs = r.q.sum(axis=2)
-        tw = np.where(qs > 0, (r.q * r.temp).sum(axis=2) / np.where(qs > 0, qs, 1), r.temp.mean(axis=2))
+        tw = np.where(
+            qs > 0, (r.q * r.temp).sum(axis=2) / np.where(qs > 0, qs, 1), r.temp.mean(axis=2)
+        )
         loc = g.interval_end - np.timedelta64(30, "m") - np.timedelta64(3, "h")
         days = loc.astype("datetime64[D]")
         hours = (loc - days).astype("timedelta64[m]").astype(int) / 60
         if t >= t0 + np.timedelta64(365, "D"):
             mo = g.interval_end.astype("datetime64[M]").astype(int) % 12
             for m in np.unique(mo):
-                clim[m] += tw[mo == m].sum(axis=0); cnt[m] += (mo == m).sum()
+                clim[m] += tw[mo == m].sum(axis=0)
+                cnt[m] += (mo == m).sum()
         for k, d in want:
             sel = days == d
             if sel.any():
@@ -123,24 +140,40 @@ def run_variant(cfg, name: str, ranges: dict, t0, t1, obs: list[dict]) -> dict:
             "member_rmse": np.sqrt(np.mean((mem - obs_t[:, None]) ** 2, axis=0)).round(3).tolist(),
         }
     tp = TemperatureParams.read(tmp)
-    res["members"] = {"tau_soil_days": tp.tau_soil_days.round(2).tolist(),
-                      "tau_factor": tp.tau_factor.round(3).tolist(),
-                      "shade": tp.shade.round(3).tolist(), "depth_coef": tp.depth_coef.round(3).tolist()}
-    res["climatology_bay_outlets"] = {o: (clim[:, k] / np.maximum(cnt, 1)).round(2).tolist()
-                                      for k, o in enumerate(case.outlet_ids)}
+    res["members"] = {
+        "tau_soil_days": tp.tau_soil_days.round(2).tolist(),
+        "tau_factor": tp.tau_factor.round(3).tolist(),
+        "shade": tp.shade.round(3).tolist(),
+        "depth_coef": tp.depth_coef.round(3).tolist(),
+    }
+    res["climatology_bay_outlets"] = {
+        o: (clim[:, k] / np.maximum(cnt, 1)).round(2).tolist()
+        for k, o in enumerate(case.outlet_ids)
+    }
     with open(Path(sys.argv[4]) / f"{name}_samples.csv", "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["code", "outlet", "day", "t_obs", "t_air_obs", "model_daily", "model_09_15"])
         for x in rows:
-            w.writerow([x["code"], x["outlet"], str(x["day"]), x["t_obs"], x["t_air_obs"],
-                        round(float(x["m_daily"].mean()), 2), round(float(x["m_day"].mean()), 2)])
+            w.writerow(
+                [
+                    x["code"],
+                    x["outlet"],
+                    str(x["day"]),
+                    x["t_obs"],
+                    x["t_air_obs"],
+                    round(float(x["m_daily"].mean()), 2),
+                    round(float(x["m_day"].mean()), 2),
+                ]
+            )
     return res
 
 
 def main() -> int:
     cfg = load_config(sys.argv[1])
-    t0 = np.datetime64(sys.argv[2], "s"); t1 = np.datetime64(sys.argv[3], "s")
-    out = Path(sys.argv[4]); out.mkdir(parents=True, exist_ok=True)
+    t0 = np.datetime64(sys.argv[2], "s")
+    t1 = np.datetime64(sys.argv[3], "s")
+    out = Path(sys.argv[4])
+    out.mkdir(parents=True, exist_ok=True)
     case = ops.load_case(cfg)
     obs = observations(case, t0, t1)
     print("samples", len(obs), "stations", len({o["code"] for o in obs}))
@@ -148,8 +181,13 @@ def main() -> int:
     for name in only:
         res = run_variant(cfg, name, VARIANTS[name], t0, t1, obs)
         (out / f"{name}.json").write_text(json.dumps(res), "utf-8")
-        print(name, {k: {kk: round(vv, 2) for kk, vv in res[k].items() if kk != "member_rmse"}
-                     for k in ("m_daily", "m_day")})
+        print(
+            name,
+            {
+                k: {kk: round(vv, 2) for kk, vv in res[k].items() if kk != "member_rmse"}
+                for k in ("m_daily", "m_day")
+            },
+        )
     return 0
 
 
