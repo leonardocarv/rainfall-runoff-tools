@@ -260,3 +260,7 @@ Status: Phase 0 audit delivered 2026-11-30 (see session entry below); D006, D009
   contrast 1.8 → 5.0 °C (obs 6.0), r 0.60 → 0.78. Chosen V2; table temperature_params_v2.csv.
 - Worktree note: `data` is a symlink to the main checkout's data (test_cli path check fails there
   only because of the symlink).
+- 2026-12-04: user chose V3 ("Siga com a v3"). Table temperature_params_v3.csv; merged to main
+  (production). Production run archived in runs/ops_d023; spin-up redone (ERA5 to 2026-11-28);
+  cycle 2026120400 re-run (degraded: part of the bridge still GFS) and republished with
+  `rrt publish --replace`; R2 SHA-256 verified. Product metadata now lists D024.
